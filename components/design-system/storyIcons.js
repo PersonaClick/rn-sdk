@@ -9,7 +9,8 @@ import { PERSONALIZATION_ICONS } from '../../constants/icons.constants'
  * растеризованные из тех же путей SVG кита (PERSONALIZATION_ICONS, рамка 32), чёрные с альфой —
  * цвет даёт `tintColor`. `renderIcon` хоста, если он есть, по-прежнему главнее.
  *
- * Только для сторис (крестик, «Поделиться», звук вкл/выкл, копирование, звезда, стрелки «Used products»):
+ * Только для сторис (крестик, «Поделиться», звук вкл/выкл, копирование, звезда, стрелки «Used products»,
+ * лайк, дизлайк и «Сохранить» плеера):
  * остальной кит не меняется.
  */
 const BUILT_IN = new Map([
@@ -21,6 +22,12 @@ const BUILT_IN = new Map([
   [PERSONALIZATION_ICONS.starFill, require('../../assets/personalization-story-star-fill.png')],
   [PERSONALIZATION_ICONS.angleLargeUp, require('../../assets/personalization-story-angle-large-up.png')],
   [PERSONALIZATION_ICONS.angleLargeDown, require('../../assets/personalization-story-angle-large-down.png')],
+  [PERSONALIZATION_ICONS.heart, require('../../assets/personalization-story-heart.png')],
+  [PERSONALIZATION_ICONS.heartFill, require('../../assets/personalization-story-heart-fill.png')],
+  [PERSONALIZATION_ICONS.thumbDown, require('../../assets/personalization-story-thumb-down.png')],
+  [PERSONALIZATION_ICONS.thumbDownFill, require('../../assets/personalization-story-thumb-down-fill.png')],
+  [PERSONALIZATION_ICONS.bookmark, require('../../assets/personalization-story-bookmark.png')],
+  [PERSONALIZATION_ICONS.bookmarkFill, require('../../assets/personalization-story-bookmark-fill.png')],
 ])
 
 /** Встроенная иконка сторис по исходнику SVG; чужой иконки нет — `null`. */

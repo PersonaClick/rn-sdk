@@ -52,13 +52,17 @@ export const storiesV3FeedUrl = (host, code) => base(host, code)
 /** Одна кампания по ссылке: `GET …/{code}/story/{storyId}`. */
 export const storiesV3StoryUrl = (host, code, storyId) => `${base(host, code)}/story/${encodeURIComponent(String(storyId))}`
 
+/** Папка «Сохранённые»: `GET …/{code}/saved` (DEV-4937). */
+export const storiesV3SavedUrl = (host, code) => `${base(host, code)}/saved`
+
 /** События: `POST …/{code}/events`. */
 export const storiesV3EventsUrl = (host, code) => `${base(host, code)}/events`
 
 /**
  * Ответ GET v3 → `payload` в формате ленты, его разбирает тот же код, что и старую ленту.
  * `status` не `success` или нет `payload` — ошибка. У товарных слайдов v3 шлёт `background` и
- * `preview` как `null` (в старой ленте `""`) — здесь они пустые строки.
+ * `preview` как `null` (в старой ленте `""`) — здесь они пустые строки. У кампании — состояние
+ * посетителя (DEV-4921): `reaction` (`like` | `dislike` | `null`) и `favorite` (bool).
  *
  * @returns {{ id?: number, settings?: object, stories: object[] }}
  */
@@ -75,11 +79,81 @@ function normalizeStory(story) {
   if (!story || !Array.isArray(story.slides)) return story
   return {
     ...story,
+    reaction: storyReactionOf(story.reaction),
+    favorite: story.favorite === true,
     slides: story.slides.map((slide) =>
       slide && typeof slide === 'object' ? { ...slide, background: slide.background ?? '', preview: slide.preview ?? '' } : slide,
     ),
   }
 }
+
+/** Реакция кампании из ленты: `like`, `dislike` или `null`. */
+export const storyReactionOf = (value) => (value === 'like' || value === 'dislike' ? value : null)
+
+/**
+ * Реакция после нажатия (`nextReaction` JS SDK): второе нажатие на нажатую кнопку снимает её, на
+ * другую — переключает.
+ * @param {'like'|'dislike'|null} current
+ * @param {'like'|'dislike'} action
+ */
+export const nextStoryReaction = (current, action) => (storyReactionOf(current) === action ? null : storyReactionOf(action))
+
+/** Событие API реакции: `like`, `dislike`, без реакции — `unlike`. */
+export const storyReactionEvent = (reaction) => storyReactionOf(reaction) || 'unlike'
+
+/** Событие API избранного: `favorite` / `unfavorite`. */
+export const storyFavoriteEvent = (favorite) => (favorite ? 'favorite' : 'unfavorite')
+
+const pick = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback)
+const colorOf = (value) => (typeof value === 'string' && value.trim().length > 0 ? value.trim() : null)
+
+/**
+ * Настройки темы блока из `settings` ленты v3, которые читают мобильные SDK (контракт
+ * `stories/reactions.md`, `stories/player_behavior.md`); нет ключа или чужое значение — по умолчанию:
+ *
+ * - `likeButton` / `dislikeButton` / `saveButton` — кнопки плеера (`visible`; по умолчанию скрыты);
+ * - `actionColor` / `actionActiveColor` — цвет кнопок и нажатой кнопки, как пришли, или `null`;
+ * - `closeSwipe` — `any` | `down` | `up` (по умолчанию `any`);
+ * - `slowNetworkVideo` — `poster` | `video` (по умолчанию `poster`);
+ * - `viewedOrder` — `keep` | `end` (по умолчанию `keep`).
+ *
+ * @param {object|null|undefined} settings
+ */
+export function storiesV3Settings(settings) {
+  const source = settings && typeof settings === 'object' ? settings : {}
+  return {
+    likeButton: source.like_button === 'visible',
+    dislikeButton: source.dislike_button === 'visible',
+    saveButton: source.save_button === 'visible',
+    actionColor: colorOf(source.action_color),
+    actionActiveColor: colorOf(source.action_active_color),
+    closeSwipe: pick(source.close_swipe, ['any', 'down', 'up'], 'any'),
+    slowNetworkVideo: pick(source.slow_network_video, ['poster', 'video'], 'poster'),
+    viewedOrder: pick(source.viewed_order, ['keep', 'end'], 'keep'),
+  }
+}
+
+/**
+ * Кнопки плеера по порядку показа (`enabledActions` JS SDK) из разобранных настроек
+ * (`storiesV3Settings`): `like`, `dislike`, `save`.
+ */
+export function storyPlayerActions(parsed) {
+  const source = parsed || {}
+  const actions = []
+  if (source.likeButton) actions.push('like')
+  if (source.dislikeButton) actions.push('dislike')
+  if (source.saveButton) actions.push('save')
+  return actions
+}
+
+/** `saved_count` ленты (сколько сохранённых кампаний блока показываются): целое ≥ 0. */
+export function storiesSavedCount(response) {
+  const count = Math.floor(Number(response && response.saved_count))
+  return Number.isFinite(count) && count > 0 ? count : 0
+}
+
+/** Папка «Сохранённые» в конце ленты: кнопка «Сохранить» в теме и есть сохранённые (`savedFolderShown`). */
+export const storiesSavedFolderShown = (parsed, savedCount) => !!(parsed && parsed.saveButton) && savedCount > 0
 
 const preview = (value) => {
   try {
@@ -133,11 +207,18 @@ export function storiesTestMode(sdk) {
 
 /**
  * Тело события v3: личность (`storiesIdentity`), `event`, `story_id` — числом, если он числовой (иначе
- * как есть), `slide_id` — всегда строкой (у товарных кампаний слайды виртуальные, `39_0`).
+ * как есть), `slide_id` — всегда строкой (у товарных кампаний слайды виртуальные, `39_0`). `fields` —
+ * доп. поля события: у `view_time` — `duration` (мс, целое 0–3 600 000) и `progress` (%, целое 0–100).
  */
-export function storiesV3EventBody(identity, event, storyId, slideId) {
+export function storiesV3EventBody(identity, event, storyId, slideId, fields) {
   const story = typeof storyId === 'string' && /^\d+$/.test(storyId) ? Number(storyId) : storyId
-  return { ...identity, event, story_id: story, slide_id: String(slideId) }
+  const body = { ...identity, event, story_id: story, slide_id: String(slideId) }
+  if (event === 'view_time') {
+    const source = fields || {}
+    body.duration = Math.min(Math.max(Math.round(Number(source.duration) || 0), 0), 3600000)
+    body.progress = Math.min(Math.max(Math.round(Number(source.progress) || 0), 0), 100)
+  }
+  return body
 }
 
 /**
@@ -207,10 +288,49 @@ export function storiesV3ResponseDeviceId(response) {
 
 const withDeviceId = (response, did) => ({ ...response, [STORIES_V3_DEVICE_ID]: typeof did === 'string' ? did : '' })
 
-/** Лента блока из v3; в ответе — `did`, с которым её загрузили (`storiesV3ResponseDeviceId`). */
+/**
+ * События блока, ещё не дошедшие до сервера: `{host}|{code}` → промисы. Лента ждёт их, прежде чем
+ * грузиться: правила блока («Просмотрен слайд сторис») считает сервер по событиям, и повторный показ
+ * сразу после просмотра (онбординг) иначе получил бы ленту, которая ещё не знает о последнем `view`.
+ */
+const pendingEvents = new Map()
+const eventsKey = (host, code) => `${host}|${code}`
+
+function rememberEvent(host, code, sent) {
+  const key = eventsKey(host, code)
+  const set = pendingEvents.get(key) || new Set()
+  pendingEvents.set(key, set)
+  set.add(sent)
+  const forget = () => {
+    set.delete(sent)
+    if (set.size === 0 && pendingEvents.get(key) === set) pendingEvents.delete(key)
+  }
+  sent.then(forget, forget)
+  return sent
+}
+
+/** Все события блока, отправленные к этому моменту, ушли (успешно или нет; у запроса свой таймаут). */
+export function storiesV3EventsSettled(code, host = domain) {
+  const set = pendingEvents.get(eventsKey(host, code))
+  if (!set || set.size === 0) return Promise.resolve()
+  return Promise.all(Array.from(set, (sent) => sent.catch(() => {}))).then(() => {})
+}
+
+/**
+ * Параметр ленты: SDK знает кампании-ссылки (DEV-4942). Без него сервер их не отдаёт — SDK, выпущенные
+ * раньше, ждут слайды у каждой кампании.
+ */
+export const STORIES_V3_FEED_PARAMS = Object.freeze({ campaign_types: 'link' })
+
+/**
+ * Лента блока из v3 (с кампаниями-ссылками, `STORIES_V3_FEED_PARAMS`); в ответе — `did`, с которым её загрузили (`storiesV3ResponseDeviceId`). Сначала
+ * ждёт неотправленные события блока (`storiesV3EventsSettled`).
+ */
 export async function fetchStoriesFeedV3(sdk, code, host = domain) {
+  await storiesV3EventsSettled(code, host)
   const did = await storiesDeviceId(sdk)
-  const data = await send({ method: 'GET', url: storiesV3FeedUrl(host, code), params: storiesIdentity(sdk, did) })
+  const params = { ...storiesIdentity(sdk, did), ...STORIES_V3_FEED_PARAMS }
+  const data = await send({ method: 'GET', url: storiesV3FeedUrl(host, code), params })
   return withDeviceId(unwrapStoriesV3(data), did)
 }
 
@@ -226,8 +346,91 @@ export async function fetchSharedStoryV3(sdk, link, host = domain) {
   return withDeviceId(unwrapStoriesV3(data), did)
 }
 
-/** Событие сторис в v3: `view`, `click`, `share` или `shared_open`. */
-export async function trackStoriesV3(sdk, code, event, storyId, slideId, host = domain) {
+/**
+ * Папка «Сохранённые» (DEV-4937): `GET …/{code}/saved` с теми же параметрами, что у ленты; ответ — в
+ * формате ленты, последние сохранённые первыми. Сначала ждёт неотправленные события блока: только что
+ * нажатое «Сохранить» должно попасть в папку.
+ */
+export async function fetchSavedStoriesV3(sdk, code, host = domain) {
+  await storiesV3EventsSettled(code, host)
   const did = await storiesDeviceId(sdk)
-  await postStoriesV3(storiesV3EventsUrl(host, code), storiesV3EventBody(storiesIdentity(sdk, did), event, storyId, slideId))
+  const data = await send({ method: 'GET', url: storiesV3SavedUrl(host, code), params: storiesIdentity(sdk, did) })
+  return withDeviceId(unwrapStoriesV3(data), did)
+}
+
+/**
+ * Событие сторис в v3: `view`, `click`, `share`, `shared_open`, `preview_click`, `complete`, `close`,
+ * `view_time` (`fields`: `duration`, `progress`), `like`, `dislike`, `unlike`, `favorite`, `unfavorite`.
+ */
+export function trackStoriesV3(sdk, code, event, storyId, slideId, host = domain, fields) {
+  return rememberEvent(
+    host,
+    code,
+    storiesDeviceId(sdk).then((did) =>
+      postStoriesV3(storiesV3EventsUrl(host, code), storiesV3EventBody(storiesIdentity(sdk, did), event, storyId, slideId, fields)),
+    ),
+  ).then(() => {})
+}
+
+/** Ответ на виджет слайда: `POST …/{code}/widget_answers` (DEV-4962). */
+export const storiesV3WidgetAnswersUrl = (host, code) => `${base(host, code)}/widget_answers`
+
+const widgetError = (message, code, payload) => Object.assign(new Error(message), { code, payload: payload || null })
+
+/**
+ * Тело ответа на виджет: личность (`storiesIdentity`, с `segment`), `story_id`, `slide_id` строками,
+ * `widget_id` (`uniqid`) и ответ — `option_ids` / `value` / `text`, что прислал вид; пустые не уходят.
+ */
+export function storiesV3WidgetAnswerBody(identity, storyId, slideId, widgetId, params) {
+  const body = { ...identity, story_id: String(storyId), slide_id: String(slideId), widget_id: String(widgetId) }
+  ;['option_ids', 'value', 'text'].forEach((key) => {
+    const value = params ? params[key] : undefined
+    if (value !== undefined && value !== null) body[key] = value
+  })
+  return body
+}
+
+/**
+ * Ответ POST (`{ code, data }`) → `payload` или ошибка с `code` (HTTP; `-1` — нет сети) и `payload` ответа
+ * сервера: у `409` с ответом, который менять нельзя, там прежний ответ.
+ */
+export function storiesV3WidgetPayload(reply) {
+  const code = reply ? Number(reply.code) || 0 : 0
+  let data = reply ? reply.data : undefined
+  if (typeof data === 'string') {
+    try {
+      data = JSON.parse(data)
+    } catch (error) {
+      data = undefined
+    }
+  }
+  const json = data && typeof data === 'object' && !Array.isArray(data) ? data : null
+  const payload = json && json.payload && typeof json.payload === 'object' ? json.payload : null
+  if (code < 200 || code >= 300) throw widgetError((json && json.message) || `HTTP ${code}`, code, payload)
+  if (!json || json.status !== 'success' || !payload) throw widgetError((json && json.message) || 'unexpected widget answer response', code, payload)
+  return payload
+}
+
+/**
+ * Транспорт виджетов блока `code` на хосте v3: `answerWidget(storyId, slideId, widgetId, params)` →
+ * `payload` (`{ answer, score?, widget_score?, results?, goto_slide_id? }`). Ответ — среди событий блока
+ * (`storiesV3EventsSettled`): лента, загруженная сразу после него, уже знает ответ.
+ */
+export function createStoriesWidgetsApi(sdk, code, host = domain) {
+  return {
+    answerWidget: (storyId, slideId, widgetId, params) =>
+      rememberEvent(
+        host,
+        code,
+        storiesDeviceId(sdk)
+          .then((did) => {
+            if (!did) throw widgetError('no did', -1)
+            const body = storiesV3WidgetAnswerBody(storiesIdentity(sdk, did), storyId, slideId, widgetId, params)
+            return postStoriesV3(storiesV3WidgetAnswersUrl(host, code), body).catch((error) => {
+              throw widgetError((error && error.message) || 'network error', -1)
+            })
+          })
+          .then(storiesV3WidgetPayload),
+      ),
+  }
 }

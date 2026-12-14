@@ -24,7 +24,10 @@ import { storyIconRenderer } from './storyIcons'
  * привязывается поповер системного окна на iPad. Касание кнопок забирают они сами, слайд его
  * не видит (ни удержания, ни свайпа).
  *
- * @param {{ count: number, current?: number, progress?: number|object, onClose?: Function,
+ * `skipped` — пустые полоски слайдов, через которые перескочил переход виджета (StoryProgress).
+ *
+ * @param {{ count: number, current?: number, progress?: number|object, skipped?: Set<number>,
+ *           onClose?: Function,
  *           closeLabel?: string, onShare?: (anchor: number|null) => void, shareLabel?: string,
  *           renderIcon?: (svg: string, color: string, size: number) => React.ReactNode,
  *           style?: object }} props
@@ -33,6 +36,7 @@ export default function StoryNavigation({
   count,
   current = 0,
   progress = 0,
+  skipped,
   onClose,
   closeLabel = 'Close',
   onShare,
@@ -46,7 +50,7 @@ export default function StoryNavigation({
   return (
     <View style={[styles.column, style]} pointerEvents="box-none">
       <View pointerEvents="none">
-        <StoryProgress count={count} current={current} progress={progress} />
+        <StoryProgress count={count} current={current} progress={progress} skipped={skipped} />
       </View>
       <View style={styles.row} pointerEvents="box-none">
         {onShare ? (

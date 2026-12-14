@@ -108,3 +108,41 @@ export function createStoriesPollsApi(sdk, host) {
     },
   }
 }
+
+/**
+ * Обёртка транспорта опросов (`withAnswerEvents` JS SDK): после ответа, принятого сервером,
+ * `onAnswer(answer, body)` получает ответ для слушателей событий SDK (`widget_answer`, DEV-4950) —
+ * `widget_type` (`mini_poll`, `nps`, `csat`, `ces`), `widget_code`, `option_ids` / `text` / `rate` /
+ * `comment` — и тело запроса (там источник: `source_id` — сторис, `source_item_id` — слайд). Ответы с
+ * ошибкой не передаются: посетитель отправит их снова. Ошибка `onAnswer` ответу не мешает.
+ */
+export function withStoryPollAnswerEvents(transport, onAnswer) {
+  const notify = (answer, body) => {
+    try {
+      onAnswer(answer, body || {})
+    } catch (error) {
+      // Уведомление — не причина терять ответ.
+    }
+  }
+  return {
+    answerMiniPoll: (code, body) =>
+      transport.answerMiniPoll(code, body).then((payload) => {
+        notify({ widget_type: 'mini_poll', widget_code: code, option_ids: body && body.option_ids, text: body && body.text }, body)
+        return payload
+      }),
+    review: (kind, body) =>
+      transport.review(kind, body).then((payload) => {
+        const source = body || {}
+        notify(
+          {
+            widget_type: kind,
+            widget_code: String((kind === 'nps' ? source.category : source.campaign) ?? ''),
+            rate: source.rate,
+            comment: source.comment,
+          },
+          body,
+        )
+        return payload
+      }),
+  }
+}

@@ -22,11 +22,14 @@ import { STORY_TEXT_PRESETS, storyTextFrame, storyTextLineHeight } from './story
  * `solid` без `backgroundColor` — сплошной блок в цвете пресетов кита, Semantic/Info. Данные
  * сервера приходят со своим цветом — тогда решает он.
  *
+ * `boldWeight` — насыщенность жирного (по умолчанию 600, как у кита); шрифту проекта сторис v3
+ * передаётся 700 — так берётся его жирное начертание (DEV-4947).
+ *
  * @param {{ text: string, preset?: 'large'|'medium'|'small', fontSize?: number,
  *           lineHeight?: number, color?: string, backgroundColor?: string,
  *           backgroundOpacity?: number, solid?: boolean,
  *           align?: 'left'|'center'|'right', bold?: boolean, italic?: boolean,
- *           fontFamily?: string, style?: object }} props
+ *           fontFamily?: string, boldWeight?: string, style?: object }} props
  */
 export default function StoryTextBlock({
   text,
@@ -41,6 +44,7 @@ export default function StoryTextBlock({
   bold = false,
   italic = false,
   fontFamily,
+  boldWeight = '600',
   style,
 }) {
   const theme = usePersonalizationTheme()
@@ -54,7 +58,7 @@ export default function StoryTextBlock({
   const opacityValue = Number(backgroundOpacity ?? 1)
   const opacity = Number.isFinite(opacityValue) ? Math.max(0, Math.min(1, opacityValue)) : 1
   const frame = storyTextFrame({ backgroundColor, backgroundOpacity: opacity, fontSize: size })
-  const weight = bold ? '600' : '400'
+  const weight = bold ? boldWeight : '400'
 
   return (
     <View

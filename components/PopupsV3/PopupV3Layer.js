@@ -1,21 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  Animated,
-  BackHandler,
-  Dimensions,
-  Keyboard,
-  Modal,
-  PanResponder,
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from 'react-native'
-import { popupFrameLayout } from '../../lib/popupsV3/design'
-import { popupsV3Entries, subscribePopupsV3 } from '../../lib/popupsV3/presenter'
+import { Animated, BackHandler, Modal, PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native'
+import { popupFrameLayout, popupFrameOverlay } from '../../lib/popupsV3/design'
+import { popupsV3Entries, setPopupsV3RootToast, subscribePopupsV3 } from '../../lib/popupsV3/presenter'
 import ToastPresenter from '../design-system/ToastPresenter'
+import { GameNestedHost } from '../Games/GameContainer'
+import PopupV3Edge, { pruneEdgeState } from './PopupV3Edge'
 import PopupV3Frame from './PopupV3Frame'
+import { useElementContext, useKeyboardInset } from './popupV3Hooks'
 import { PopupSafeArea, usePopupInsets } from './popupV3Insets'
 
 /**
@@ -24,7 +15,16 @@ import { PopupSafeArea, usePopupInsets } from './popupV3Insets'
  * - modal и fullscreen — нативная `Modal` поверх приложения: затемнение (тап по нему и «назад»
  *   закрывают), фон заблокирован; фуллскрин — рамка на весь экран внутри безопасных зон;
  * - banner — в корне приложения, сверху или снизу с отступами `offsetX/offsetY`; касания вне него
- *   уходят в приложение, если нет затемнения и блокировки фона; свайп к краю закрывает.
+ *   уходят в приложение, если нет затемнения и блокировки фона; свайп к краю закрывает;
+ * - bottom_sheet и toast (DEV-4952) — `PopupV3Edge`. Боттомшит, который держит экран (затемнение
+ *   или блокировка), — в своей `Modal`, иначе в корне. Тост всегда сверху: если открыта `Modal`
+ *   попапа, он рисуется внутри неё (iOS не покажет вид корня поверх `Modal`), иначе — в корне
+ *   поверх баннеров.
+ *
+ * Тост «Скопировано» баннера группы (на экране приложения) — тостом в корне слоя.
+ *
+ * Игра SDK (кнопка «Игра») открывается внутри `Modal` попапа (иначе на iOS не появится); попап, закрытый
+ * под игрой (`parked`), оставляет пустую `Modal` под ней, пока игра на экране.
  *
  * Рамка не выше доступной области (экран минус безопасные зоны, клавиатура и поля макета), лишнее
  * содержимое прокручивается внутри. Клавиатура вычитается из области по её событиям (на новых
@@ -34,72 +34,8 @@ import { PopupSafeArea, usePopupInsets } from './popupV3Insets'
 const BANNER_SLIDE = 220
 const SWIPE_DISTANCE = 40
 
-/**
- * Сколько клавиатура перекрывает область попапа снизу: верх клавиатуры против низа области.
- * Где окно сжимается под клавиатуру само (adjustResize до edge-to-edge), перекрытия нет; на iOS и
- * на новых Android (edge-to-edge, окно не сжимается) — высота клавиатуры над низом области.
- */
-function useKeyboardInset(areaRef) {
-  const [overlap, setOverlap] = useState(0)
-  useEffect(() => {
-    let keyboardTop = null
-    let timer = null
-    const measure = () => {
-      const area = areaRef.current
-      if (keyboardTop === null || !area || typeof area.measure !== 'function') {
-        setOverlap(0)
-        return
-      }
-      // pageY — от верха корневого вида, как и screenY клавиатуры (measureInWindow на Android
-      // считает от низа статус-бара).
-      area.measure((x, y, width, height, pageX, pageY) => {
-        if (keyboardTop !== null) setOverlap(Math.max(0, Math.round(pageY + height - keyboardTop)))
-      })
-    }
-    const show = (event) => {
-      keyboardTop = event && event.endCoordinates ? event.endCoordinates.screenY : Dimensions.get('window').height
-      clearTimeout(timer)
-      // После того как окно (если умеет) сжалось под клавиатуру.
-      timer = setTimeout(measure, Platform.OS === 'android' ? 120 : 0)
-    }
-    const hide = () => {
-      keyboardTop = null
-      clearTimeout(timer)
-      setOverlap(0)
-    }
-    const subscriptions =
-      Platform.OS === 'ios'
-        ? [Keyboard.addListener('keyboardWillChangeFrame', show), Keyboard.addListener('keyboardWillHide', hide)]
-        : [Keyboard.addListener('keyboardDidShow', show), Keyboard.addListener('keyboardDidHide', hide)]
-    return () => {
-      clearTimeout(timer)
-      subscriptions.forEach((subscription) => subscription.remove())
-    }
-  }, [areaRef])
-  return overlap
-}
-
-/** Контекст элементов: запись движка, витринные переменные, тексты, высота экрана и тост. */
-function useElementContext(entry, screenHeight) {
-  const toast = useRef(null)
-  const context = useMemo(
-    () => ({
-      entry,
-      runtime: entry.runtime,
-      texts: entry.texts,
-      screenHeight,
-      toast: (text) => toast.current && toast.current.show(text),
-    }),
-    [entry, screenHeight],
-  )
-  useEffect(() => {
-    entry.onShown()
-  }, [entry])
-  return { context, toast }
-}
-
-/** Модалка и фуллскрин. */
-function PopupV3Modal({ entry }) {
+/** Модалка и фуллскрин; `children` — тост поверх (DEV-4952), `onBack` — «назад» закрывает сначала его. */
+function PopupV3Modal({ entry, children, onBack }) {
   const window = useWindowDimensions()
   const areaRef = useRef(null)
   const keyboard = useKeyboardInset(areaRef)
@@ -113,6 +49,7 @@ function PopupV3Modal({ entry }) {
     screenHeight: window.height,
     areaHeight: area ? area.height - keyboard : window.height,
   })
+  // Закрыт под игрой — та же `Modal` без попапа: игра в ней остаётся на месте.
   return (
     <Modal
       visible
@@ -120,27 +57,61 @@ function PopupV3Modal({ entry }) {
       animationType="fade"
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={entry.close}
-      supportedOrientations={['portrait', 'portrait-upside-down', 'landscape', 'landscape-left', 'landscape-right']}
+      onRequestClose={entry.parked ? IGNORE : onBack || entry.close}
+      supportedOrientations={MODAL_ORIENTATIONS}
     >
-      <View style={[styles.fill, { backgroundColor: fullscreen ? frame.bgColor : frame.overlayColor || 'transparent' }]}>
-        {fullscreen ? null : (
-          <Pressable style={StyleSheet.absoluteFill} onPress={frame.overlayColor ? entry.close : undefined} accessible={false} />
-        )}
-        <PopupSafeArea insets={insets} style={styles.fill} pointerEvents="box-none">
-          <View
-            ref={areaRef}
-            style={[styles.fill, fullscreen ? null : styles.center, { paddingBottom: keyboard }]}
-            pointerEvents="box-none"
-            onLayout={(event) => setArea(event.nativeEvent.layout)}
-          >
-            {area ? <PopupV3Frame frame={frame} model={entry.model} context={context} fill={fullscreen} /> : null}
-          </View>
-        </PopupSafeArea>
-        <ToastPresenter ref={toast} insets={insets || undefined} />
-      </View>
+      {entry.parked ? null : (
+        <View style={[styles.fill, { backgroundColor: fullscreen ? frame.bgColor : frame.overlayColor || 'transparent' }]}>
+          {fullscreen ? null : (
+            <Pressable style={StyleSheet.absoluteFill} onPress={frame.overlayColor ? entry.close : undefined} accessible={false} />
+          )}
+          <PopupSafeArea insets={insets} style={styles.fill} pointerEvents="box-none">
+            <View
+              ref={areaRef}
+              style={[styles.fill, fullscreen ? null : styles.center, { paddingBottom: keyboard }]}
+              pointerEvents="box-none"
+              onLayout={(event) => setArea(event.nativeEvent.layout)}
+            >
+              {area ? <PopupV3Frame frame={frame} model={entry.model} context={context} fill={fullscreen} /> : null}
+            </View>
+          </PopupSafeArea>
+          <ToastPresenter ref={toast} insets={insets || undefined} />
+          {children}
+        </View>
+      )}
+      <GameNestedHost key="game" popupEntry={entry.id} />
     </Modal>
   )
+}
+
+const IGNORE = () => {}
+
+const MODAL_ORIENTATIONS = ['portrait', 'portrait-upside-down', 'landscape', 'landscape-left', 'landscape-right']
+
+/** Боттомшит, который держит экран: в своей `Modal`, анимация появления — своя. */
+function PopupV3SheetModal({ entry, children, onBack }) {
+  return (
+    <Modal
+      visible
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={entry.parked ? IGNORE : onBack || entry.close}
+      supportedOrientations={MODAL_ORIENTATIONS}
+    >
+      {entry.parked ? null : <PopupV3Edge entry={entry} />}
+      {entry.parked ? null : children}
+      <GameNestedHost key="game" popupEntry={entry.id} />
+    </Modal>
+  )
+}
+
+/** Попап держит экран своей `Modal`: модалка, фуллскрин, боттомшит с затемнением или блокировкой. */
+export function popupV3UsesModal(entry) {
+  if (entry.slot !== 'modal') return false
+  if (entry.popup.layout !== 'bottom_sheet') return true
+  return popupFrameOverlay(entry.model.frame, 'bottom_sheet').blocksBackground
 }
 
 /** Баннер сверху или снизу. */
@@ -240,18 +211,48 @@ function PopupV3Banner({ entry }) {
   )
 }
 
-/** Слой: каждый показанный попап — своей модалкой или баннером. */
+/** Слой: каждый показанный попап — своей модалкой, баннером, боттомшитом или тостом. */
 export default function PopupV3Layer() {
   const [entries, setEntries] = useState(popupsV3Entries)
   useEffect(() => {
     setEntries(popupsV3Entries())
     return subscribePopupsV3(() => setEntries(popupsV3Entries()))
   }, [])
+  // Тост баннеров групп на экране приложения: у них нет своего корня поверх экрана.
+  const rootToast = useRef(null)
+  useEffect(() => setPopupsV3RootToast((text) => rootToast.current && rootToast.current.show(text)), [])
+  useEffect(() => {
+    pruneEdgeState(entries.map((entry) => entry.id))
+  }, [entries])
+  const toastEntry = entries.find((entry) => entry.slot === 'toast' && !entry.parked) || null
+  const host = toastEntry ? entries.find((entry) => !entry.parked && popupV3UsesModal(entry)) || null : null
+  const toast = toastEntry ? <PopupV3Edge key={toastEntry.id} entry={toastEntry} /> : null
+  // «Назад» в `Modal` с тостом закрывает сначала тост.
+  const onBack = toastEntry ? () => toastEntry.close() : undefined
   return (
     <>
-      {entries.map((entry) =>
-        entry.slot === 'modal' ? <PopupV3Modal key={entry.id} entry={entry} /> : <PopupV3Banner key={entry.id} entry={entry} />,
-      )}
+      {entries.map((entry) => {
+        if (entry.slot === 'toast') return null
+        const nested = entry === host ? toast : null
+        if (entry.popup.layout === 'bottom_sheet') {
+          return popupV3UsesModal(entry) ? (
+            <PopupV3SheetModal key={entry.id} entry={entry} onBack={nested ? onBack : undefined}>
+              {nested}
+            </PopupV3SheetModal>
+          ) : (
+            <PopupV3Edge key={entry.id} entry={entry} />
+          )
+        }
+        return entry.slot === 'modal' ? (
+          <PopupV3Modal key={entry.id} entry={entry} onBack={nested ? onBack : undefined}>
+            {nested}
+          </PopupV3Modal>
+        ) : (
+          <PopupV3Banner key={entry.id} entry={entry} />
+        )
+      })}
+      {toastEntry && !host ? toast : null}
+      <ToastPresenter ref={rootToast} />
     </>
   )
 }

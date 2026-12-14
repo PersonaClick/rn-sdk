@@ -14,6 +14,8 @@ export interface TrackingItem {
 /**
  * What led to the event. `transactional` and `webPushDigest` are for `setSource` only. `slider` (a
  * slider's banner) and `agentSearch` (the search agent's answer) go as `slider` and `agent_search`.
+ * `popup` — an in-app popup v3, the code is its id (`recommended_by=popup&recommended_code=<id>` of the
+ * popup's link); the SDK itself gives it to the next product view or cart after a tap on a popup's link.
  */
 export type TrackingSourceType =
   | 'dynamic'
@@ -26,6 +28,7 @@ export type TrackingSourceType =
   | 'webPushDigest'
   | 'slider'
   | 'agentSearch'
+  | 'popup'
 
 export interface TrackingSource {
   type: TrackingSourceType

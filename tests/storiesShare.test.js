@@ -15,6 +15,7 @@ import {
   storiesApiV3Domain,
   storiesIdentity,
   storiesV3EventBody,
+  storiesV3EventsSettled,
   storiesV3EventsUrl,
   storiesV3FeedUrl,
   storiesV3StoryUrl,
@@ -247,7 +248,8 @@ describe('Stories V2 API v3 — requests', () => {
       withCredentials: false,
     })
     // Без сеанса и A/B-группы — пустые строки, поток по умолчанию, без тестового режима — без testmode.
-    expect(axios.mock.calls[0][0].params).toEqual({ shop_id: 'shop', did: 'did1', sid: '', segment: '', stream: 'react-native' })
+    // Лента — с кампаниями-ссылками (DEV-4942).
+    expect(axios.mock.calls[0][0].params).toEqual({ shop_id: 'shop', did: 'did1', sid: '', segment: '', stream: 'react-native', campaign_types: 'link' })
   })
 
   test('sid, segment, stream and testmode: the native session, the A/B group, the shop stream, popups v3 test mode', async () => {
@@ -262,7 +264,15 @@ describe('Stories V2 API v3 — requests', () => {
       _popupsV3: { testMode: true },
     }
     await fetchStoriesFeedV3(sdk, 'code1', 'h')
-    expect(axios.mock.calls[0][0].params).toEqual({ shop_id: 'shop', did: 'did1', sid: 'sid-7', segment: 'B', stream: 'android', testmode: true })
+    expect(axios.mock.calls[0][0].params).toEqual({
+      shop_id: 'shop',
+      did: 'did1',
+      sid: 'sid-7',
+      segment: 'B',
+      stream: 'android',
+      testmode: true,
+      campaign_types: 'link',
+    })
     await fetchSharedStoryV3(sdk, { code: 'c', storyId: 40, slideId: '40_1' }, 'h')
     expect(axios.mock.calls[1][0].params).toEqual({
       shop_id: 'shop',
@@ -311,6 +321,37 @@ describe('Stories V2 API v3 — requests', () => {
       headers: { 'Content-Type': 'application/json' },
       data: { shop_id: 'shop', did: 'did1', sid: '', segment: '', stream: 'react-native', event: 'shared_open', story_id: 40, slide_id: '37' },
     })
+  })
+
+  test('onboarding: the feed waits for the events of its block sent before it (block rules count them)', async () => {
+    const sdk = { shop_id: 'shop', getDeviceId: async () => 'did1' }
+    let answerView
+    axios.mockImplementation((config) =>
+      config.method === 'POST'
+        ? new Promise((resolve) => (answerView = () => resolve({ status: 200, data: { status: 'success' } })))
+        : Promise.resolve({ data: { status: 'success', payload: { stories: [] } } }),
+    )
+    const view = trackStoriesV3(sdk, 'c', 'view', 40, 37, 'h')
+    const feed = fetchStoriesFeedV3(sdk, 'c', 'h')
+    // Другой блок событий этого не ждёт.
+    await fetchStoriesFeedV3(sdk, 'other', 'h')
+    for (let i = 0; i < 5; i += 1) await Promise.resolve()
+    expect(axios.mock.calls.map(([config]) => config.method)).toEqual(['POST', 'GET'])
+    answerView()
+    await view
+    await feed
+    expect(axios.mock.calls.map(([config]) => config.method)).toEqual(['POST', 'GET', 'GET'])
+    expect(axios.mock.calls[2][0].url).toBe('https://h/api/v3/storefront/stories/c')
+    await expect(storiesV3EventsSettled('c', 'h')).resolves.toBeUndefined()
+  })
+
+  test('a failed event does not hold the feed', async () => {
+    const sdk = { shop_id: 'shop', getDeviceId: async () => 'did1' }
+    axios.mockImplementation((config) =>
+      config.method === 'POST' ? Promise.reject(new Error('offline')) : Promise.resolve({ data: { status: 'success', payload: { stories: [] } } }),
+    )
+    await expect(trackStoriesV3(sdk, 'c', 'view', 40, 37, 'h')).rejects.toThrow('offline')
+    await expect(fetchStoriesFeedV3(sdk, 'c', 'h')).resolves.toMatchObject({ stories: [] })
   })
 
   test('an HTTP error or a fail answer rejects', async () => {

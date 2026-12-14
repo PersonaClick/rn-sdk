@@ -9,8 +9,11 @@ import {
   PopupV3TextElement,
   popupResolveLink,
 } from './PopupV3Basic'
+import PopupV3Carousel from './PopupV3Carousel'
+import PopupV3Countdown from './PopupV3Countdown'
 import { PopupV3EmailElement, PopupV3FormElement } from './PopupV3Forms'
 import { PopupV3PromoElement, PopupV3RecommendationElement, PopupV3SurveyElement } from './PopupV3Widgets'
+import PopupV3Wheel from './PopupV3Wheel'
 import { popupBoxStyle, popupElementPlacement } from './popupV3Style'
 
 /**
@@ -29,6 +32,9 @@ export const POPUP_V3_RENDERERS = {
   promoCode: PopupV3PromoElement,
   survey: PopupV3SurveyElement,
   recommendation: PopupV3RecommendationElement,
+  slide: PopupV3Carousel,
+  countdown: PopupV3Countdown,
+  wheel: PopupV3Wheel,
 }
 
 /**

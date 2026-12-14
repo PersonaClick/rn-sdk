@@ -60,7 +60,11 @@ export function PopupV3ButtonFace({ button, text, runtime, onPress, disabled, ac
   )
 }
 
-/** Кнопка действия: ссылка, закрытие или копирование. Клик (кроме закрытия) — событие `click`. */
+/**
+ * Кнопка действия: ссылка, закрытие, копирование или игра. Клик (кроме закрытия) — событие `click`.
+ * «Игра» (DEV-4968) открывает игру по `gameCode` и закрывает попап, когда игра на экране; игры не открыть
+ * или она не показалась — запасная ссылка, попап остаётся.
+ */
 export function PopupV3ButtonElement({ element, context }) {
   const { props } = element
   const { entry, runtime } = context
@@ -75,8 +79,15 @@ export function PopupV3ButtonElement({ element, context }) {
       if (copyToClipboard(popupApplyRuntimeVariables(props.copyText, runtime))) context.toast(context.texts.copied)
       return
     }
-    const link = popupResolveLink(props.href, runtime)
-    if (link) entry.openLink(link)
+    const follow = () => {
+      const link = popupResolveLink(props.href, runtime)
+      if (link) entry.openLink(link)
+    }
+    if (props.action === 'game' && props.gameCode && entry.openGame) {
+      entry.openGame(props.gameCode, follow)
+      return
+    }
+    follow()
   }
   return (
     <View style={{ flexDirection: 'row', justifyContent: popupFlexAlign(props.align) }}>

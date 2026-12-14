@@ -21,13 +21,21 @@ import { popupFontFamily } from './popupV3Style'
 
 const ERROR_COLOR = '#b91c1c'
 
-/** Поле ввода в стиле дизайна (`emailInput*` / `formInput*`); в фокусе прокручивается в видимую часть. */
-export function PopupV3Input({ input, family, style, reveal, ...rest }) {
+/**
+ * Поле ввода в стиле дизайна (`emailInput*` / `formInput*`); в фокусе прокручивается в видимую часть.
+ * `edge` — боттомшит и тост (DEV-4952): фокус ставит автоскрытие на паузу, свайп из поля не закрывает.
+ */
+export function PopupV3Input({ input, family, style, reveal, edge, ...rest }) {
   const ref = useRef(null)
   return (
     <TextInput
       ref={ref}
-      onFocus={() => reveal && reveal(ref)}
+      onFocus={() => {
+        if (reveal) reveal(ref)
+        if (edge) edge.inputFocus(true)
+      }}
+      onBlur={() => edge && edge.inputFocus(false)}
+      onTouchStart={() => edge && edge.inputTouch()}
       placeholderTextColor={popupColorWithOpacity(input.textColor, 0.45)}
       style={[
         styles.input,
@@ -149,6 +157,7 @@ export function PopupV3EmailElement({ element, context }) {
           input={props.input}
           family={family}
           reveal={context.reveal}
+          edge={context.edge}
           style={inline ? styles.inlineInput : null}
           value={email}
           onChangeText={setEmail}
@@ -173,7 +182,7 @@ export function PopupV3EmailElement({ element, context }) {
 const KEYBOARDS = { email: 'email-address', phone: 'phone-pad', date: 'number-pad' }
 
 /** Поле формы по виду: email, телефон, текст, дата (маска ДД.ММ.ГГГГ) или выбор пола. */
-function FormField({ field, value, onChange, props, texts, runtime, color, family, problem, reveal }) {
+function FormField({ field, value, onChange, props, texts, runtime, color, family, problem, reveal, edge }) {
   const label = field.label ? `${field.label}${field.required ? ' *' : ''}` : ''
   let control
   if (field.input === 'select') {
@@ -213,6 +222,7 @@ function FormField({ field, value, onChange, props, texts, runtime, color, famil
         input={props.input}
         family={family}
         reveal={reveal}
+        edge={edge}
         value={value}
         onChangeText={(text) => onChange(date ? popupBirthdayMask(text) : text)}
         placeholder={popupApplyRuntimeVariables(field.placeholder, runtime) || (date ? texts.birthdayPlaceholder : undefined)}
@@ -289,6 +299,7 @@ export function PopupV3FormElement({ element, context }) {
           family={family}
           problem={!!problems[field.id]}
           reveal={context.reveal}
+          edge={context.edge}
         />
       ))}
       {props.consentLabel ? (

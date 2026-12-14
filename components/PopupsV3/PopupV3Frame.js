@@ -62,8 +62,11 @@ export const PopupV3Grid = React.forwardRef(function PopupV3Grid({ model, contex
 /**
  * Рамка по геометрии `popupFrameLayout`. `fill` — фуллскрин: рамка на всю доступную область.
  * `onScrollableChange(scrollable)` — содержимое перестало или начало помещаться.
+ * `scrollState` — ref, куда рамка пишет `{ offset, viewport, content }` прокрутки (свайп-закрытие
+ * боттомшита и тоста ждёт края). `contentInsetBottom` — добавка к нижнему полю (безопасная зона
+ * под боттомшитом).
  */
-export default function PopupV3Frame({ frame, model, context, fill = false, style, onScrollableChange }) {
+export default function PopupV3Frame({ frame, model, context, fill = false, style, onScrollableChange, scrollState, contentInsetBottom = 0 }) {
   const [contentHeight, setContentHeight] = useState(0)
   const [viewportHeight, setViewportHeight] = useState(0)
   const scrollable = viewportHeight > 0 && contentHeight > viewportHeight + 0.5
@@ -122,13 +125,14 @@ export default function PopupV3Frame({ frame, model, context, fill = false, styl
           borderWidth: frame.borderWidth,
           borderColor: frame.borderColor,
         },
+        frame.topCornersOnly ? styles.squareBottom : null,
         style,
       ]}
     >
       <ScrollView
         ref={scrollRef}
         style={fixed ? styles.fill : styles.shrink}
-        contentContainerStyle={{ padding: frame.padding }}
+        contentContainerStyle={contentInsetBottom > 0 ? { padding: frame.padding, paddingBottom: frame.padding + contentInsetBottom } : { padding: frame.padding }}
         scrollEnabled={scrollable}
         showsVerticalScrollIndicator={scrollable}
         bounces={false}
@@ -138,13 +142,18 @@ export default function PopupV3Frame({ frame, model, context, fill = false, styl
         scrollEventThrottle={16}
         onScroll={(event) => {
           scrollY.current = event.nativeEvent.contentOffset.y
+          if (scrollState) scrollState.current = { ...scrollState.current, offset: scrollY.current }
         }}
         onLayout={(event) => {
           viewport.current = event.nativeEvent.layout.height
           setViewportHeight(event.nativeEvent.layout.height)
+          if (scrollState) scrollState.current = { ...scrollState.current, viewport: viewport.current }
           revealNow()
         }}
-        onContentSizeChange={(width, height) => setContentHeight(height)}
+        onContentSizeChange={(width, height) => {
+          setContentHeight(height)
+          if (scrollState) scrollState.current = { ...scrollState.current, content: height }
+        }}
       >
         <PopupV3Grid ref={gridRef} model={model} context={frameContext} />
       </ScrollView>
@@ -156,6 +165,7 @@ const styles = StyleSheet.create({
   frame: { overflow: 'hidden' },
   fill: { flex: 1 },
   shrink: { flexGrow: 0, flexShrink: 1 },
+  squareBottom: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
   rows: { gap: POPUP_ROWS_GAP },
   row: { flexDirection: 'row', overflow: 'hidden' },
   cell: { flexShrink: 1, flexBasis: 0, minWidth: 0, flexDirection: 'column', alignItems: 'stretch' },

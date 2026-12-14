@@ -115,7 +115,12 @@ export function PopupV3SurveyElement({ element, context }) {
         <View style={styles.survey}>
           <TextInput
             ref={commentRef}
-            onFocus={() => context.reveal && context.reveal(commentRef)}
+            onFocus={() => {
+              if (context.reveal) context.reveal(commentRef)
+              if (context.edge) context.edge.inputFocus(true)
+            }}
+            onBlur={() => context.edge && context.edge.inputFocus(false)}
+            onTouchStart={() => context.edge && context.edge.inputTouch()}
             value={comment}
             onChangeText={setComment}
             placeholder={popupApplyRuntimeVariables(props.commentPlaceholder, runtime)}

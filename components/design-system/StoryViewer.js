@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import {
   View,
   Modal,
@@ -19,7 +19,12 @@ import {
 // предупреждение об устаревании. На Android это обычный View.
 import SafeAreaView from 'react-native/Libraries/Components/SafeAreaView/SafeAreaView'
 import ToastPresenter from './ToastPresenter'
+import { GameNestedHost } from '../Games/GameContainer'
 import StorySlide from './StorySlide'
+import { createStoryViewTimer } from './storyViewTime'
+import { canUseStoryPoster, createStoryVideoWatch, storiesWithPosters, storySlideKey } from './storyPlayerBehavior'
+import { slowNetworkKnown, watchSlowNetwork } from '../../lib/network'
+import { storySkippedSlides, storyWidgetEventParams, storyWidgetGotoDelay, storyWidgetGotoSlide } from './storyWidgetSupport'
 import {
   isMediaSlide,
   isSkippedSlide,
@@ -28,7 +33,6 @@ import {
   storyShareTarget,
   storyShareUrl,
   storySlideScheme,
-  withoutProps,
 } from './storySupport'
 import {
   listenVolumeUp,
@@ -50,6 +54,7 @@ import {
   storyClockStep,
   storyDragKind,
   storyGestureOutcome,
+  storyJumps,
   storyPlayerPosition,
   storyEntrySlide,
   storyPlayerShouldPlay,
@@ -107,10 +112,31 @@ import {
  *   показывается. Назад на первом слайде первой сторис — закрыть, как в JS SDK. Перезапуск слайда
  *   (только у старой ленты) — `onSlideRestart`, уход из сторис вперёд — `onStoryLeave(story, completed)`
  *   (R8).
+ * - Время на слайде (`onSlideTime(story, slide, durationMs, progress)`, DEV-4921, `view_time` JS SDK):
+ *   уход со слайда — вперёд, назад, к другой сторис, закрытие, уход приложения в фон (сразу; после
+ *   возврата слайд считается заново). `durationMs` — время на экране, `progress` — доля показанного
+ *   слайда, %. Порядок, как в JS SDK: досмотр сторис (`onStoryLeave`), время слайда, затем показ
+ *   следующего (`onSlideView`) или закрытие (`onClose(story, slide)` — слайд на экране).
+ * - Тема блока (только `v3`, DEV-4951): `closeSwipe` — каким вертикальным свайпом закрывается просмотр
+ *   (`any` | `down` | `up`); `slowNetworkVideo: 'poster'` — видео-слайд с `preview` на медленной сети
+ *   показывается постером, время — по `duration`: сеть известна как медленная заранее (2G по
+ *   @react-native-community/netinfo, если он есть) — видео не грузится; данные видео не пришли за 3 с
+ *   — постер, и следующие видео этого открытия тоже; данные идут, а видео не началось за 10 с —
+ *   постер только у этого слайда. Видео началось — наблюдение кончилось.
+ * - Кнопки плеера (только `v3`, DEV-4937): `actions` — какие из `like`, `dislike`, `save` показать,
+ *   нажатое состояние — `reaction` / `favorite` сторис, цвета — `actionColor` / `actionActiveColor`;
+ *   нажатие — `onAction(story, slide, action)`, состояние меняет хост (новые `stories`). Тап и долгое
+ *   нажатие по кнопке слайд не листают и паузу не ставят.
  *
- * Пропсы v3 (`STORY_VIEWER_V3_PROPS`: «Поделиться» и опросы) принимает только этот компонент — его
- * экспортирует шлюз internal/v3. Кит экспортирует KitStoryViewer: он их отбрасывает и выключает
- * кнопку «Поделиться» (`withShare`), даже если в данных есть ссылка.
+ * - Виджеты (элемент `widget`, только `v3` и свободная раскладка, DEV-4962): только с `widgetTransport`
+ *   (`answerWidget(storyId, slideId, widgetId, params)`). Пока карточку держат или ответ уходит — пауза
+ *   `POLL`. Принятый новый ответ — `onWidgetAnswer(story, slide, answer, payload)` (`answer` — поля события
+ *   `widget_answer`; прежний ответ `409` — без него). Затем переход `goto_slide_id` (ответа или варианта)
+ *   через 0,4 с, при показанных долях — 1,5 с, если слайд ещё на экране: полоски пропущенных слайдов
+ *   пустые, «назад» возвращает на слайд виджета.
+ *
+ * Пропсы v3 (`STORY_VIEWER_V3_PROPS`: «Поделиться», опросы, правила ленты API v3) необязательны: без
+ * них просмотр ведёт себя как раньше. Ссылки «Поделиться» бывают только в ленте API v3.
  *
  * Тост «Copied» показывает свой ToastPresenter — последним ребёнком модалки, сверху экрана.
  *
@@ -122,7 +148,7 @@ import {
  */
 export default function StoryViewer({
   visible,
-  stories = [],
+  stories: sourceStories = EMPTY_STORIES,
   initialStoryIndex = 0,
   initialSlideIndex,
   openRequest,
@@ -156,10 +182,20 @@ export default function StoryViewer({
   onSlideRestart,
   onStoryLeave,
   onHeaderPress,
+  onSlideTime,
+  actions,
+  actionColor,
+  actionActiveColor,
+  onAction,
+  likeLabel = 'Like',
+  dislikeLabel = 'Dislike',
+  saveLabel = 'Save',
+  closeSwipe = 'any',
+  slowNetworkVideo,
+  widgetTransport,
+  onWidgetAnswer,
   insets,
   renderIcon,
-  // Внутреннее: `false` — без «Поделиться», даже у слайдов со ссылкой (просмотр кита).
-  withShare = true,
 }) {
   const { width, height } = useWindowDimensions()
   const toast = useRef(null)
@@ -167,9 +203,45 @@ export default function StoryViewer({
   const stateRef = useRef(state)
   stateRef.current = state
 
+  // Время на слайде (`view_time`): один таймер на просмотр, колбэк хоста — из ref.
+  const slideTime = useRef(onSlideTime)
+  slideTime.current = onSlideTime
+  const viewTimer = useRef(null)
+  if (viewTimer.current === null) {
+    viewTimer.current = createStoryViewTimer((timing, durationMs, progressPercent) => {
+      if (slideTime.current) slideTime.current(timing.story, timing.slide, durationMs, progressPercent)
+    })
+  }
+
+  // Видео постером на медленной сети (DEV-4951, только v3 с `slowNetworkVideo: 'poster'`): `slow` — сеть
+  // медленная в этом открытии (известна заранее или видео не получило данных 3 с) — все видео-слайды
+  // постером, кроме `keep` (уже игравшего, когда сеть стала известна медленной); `keys` — слайды, чьё
+  // видео не началось за 10 с. Просмотр видит сторис уже с постерами (`stories`), хост получает их же.
+  const posters = useRef({ slow: false, keys: new Set(), keep: null })
+  const [posterTick, setPosterTick] = useState(0)
+  const behavior = useRef(null)
+  behavior.current = { source: sourceStories, slowNetworkVideo }
+  const withPosters = useCallback(() => {
+    const { source, slowNetworkVideo: setting } = behavior.current
+    if (setting !== 'poster') return source
+    const p = posters.current
+    return storiesWithPosters(source, (item, frame) => {
+      if (!canUseStoryPoster(frame, setting)) return false
+      const key = storySlideKey(item, frame)
+      return p.keys.has(key) || (p.slow && key !== p.keep)
+    })
+  }, [])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const stories = useMemo(withPosters, [sourceStories, slowNetworkVideo, posterTick, withPosters])
+
   // Данные для действий берутся из ref: колбэки жестов и таймеров создаются один раз.
   const data = useRef({ stories, seen })
-  data.current = { stories, seen: seen || EMPTY_SEEN, v3: !!v3, positions: positions || null }
+  data.current = { stories, seen: seen || EMPTY_SEEN, v3: !!v3, positions: positions || null, closeSwipe }
+  // Постеры поменялись: действиям — сразу новые сторис, рендеру — новый `posterTick`.
+  const refreshPosters = useCallback(() => {
+    data.current = { ...data.current, stories: withPosters() }
+    setPosterTick((value) => value + 1)
+  }, [withPosters])
   const dispatch = useCallback((action) => {
     const { stories: list, seen: viewed, v3: fromV3, positions: places } = data.current
     rawDispatch({ ...action, stories: list, seen: viewed, v3: fromV3, positions: places, canPlayVideo: !!storyVideoComponent() })
@@ -181,9 +253,16 @@ export default function StoryViewer({
   useEffect(() => {
     if (!visible) {
       shown.current = false
+      // Закрыл хост (переход по кнопке, другой показ): время последнего слайда уходит.
+      viewTimer.current.stop()
       dispatch({ type: 'reset' })
+      // Медленное видео помнится только в этом открытии: сеть могла стать лучше.
+      posters.current = { slow: false, keys: new Set(), keep: null }
     } else if (!shown.current) {
       shown.current = true
+      // Сеть заранее известна как медленная — видео этого открытия сразу постером.
+      posters.current = { slow: slowNetworkKnown(), keys: new Set(), keep: null }
+      refreshPosters()
       dispatch({ type: 'open', index: initialStoryIndex, slide: initialSlideIndex })
     } else {
       dispatch({ type: 'page', index: initialStoryIndex })
@@ -212,34 +291,9 @@ export default function StoryViewer({
     if (visible) setMuted(storySoundMuted(soundShop))
   }, [visible, soundShop])
 
-  // Просмотр решил закрыться сам — хост убирает его.
-  useEffect(() => {
-    if (visible && state.closing) onClose && onClose()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, state.closing])
-
-  // Слайд сторис v3 без медиа и без товара пропускается, как в JS SDK, без `view`: просмотр на него не
-  // встаёт (storyViewerState); оказался на нём (ленту подменили) — сразу дальше.
-  const skipped = isSkippedSlide(slide, v3)
-  useEffect(() => {
-    if (visible && state.open && skipped) dispatch({ type: 'ended' })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, state.open, state.entry, skipped])
-
-  // Слайд стал текущим (A1): трекинг `view` и отметка «видел» у хоста.
-  useEffect(() => {
-    if (visible && state.open && story && slide && !skipped && onSlideView) onSlideView(story, slide)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, state.open, state.entry])
-
-  // Перезапуск слайда (B3): у сторис v3 — тоже показ, `view` уходит снова (F4).
-  useEffect(() => {
-    if (state.restart && visible && state.open && story && slide && onSlideRestart) onSlideRestart(story, slide)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.restart])
-
   // Ушли из сторис вперёд (R8): хост отмечает её просмотренной в этом сеансе — каждую, и пройденные
-  // насквозь (в них показать нечего), по порядку.
+  // насквозь (в них показать нечего), по порядку. Раньше времени слайда и закрытия: досмотр
+  // (`complete`) идёт первым, как в JS SDK.
   const leftSeen = useRef(0)
   useEffect(() => {
     const entries = (state.left || []).filter((entry) => entry.seq > leftSeen.current)
@@ -251,6 +305,55 @@ export default function StoryViewer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.leave])
 
+  // Просмотр решил закрыться сам — хост убирает его: сначала время слайда, потом `onClose` со слайдом
+  // на экране.
+  useEffect(() => {
+    if (visible && state.closing) {
+      viewTimer.current.stop()
+      onClose && onClose(story, slide)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, state.closing])
+
+  // Слайд сторис v3 без медиа и без товара пропускается, как в JS SDK, без `view`: просмотр на него не
+  // встаёт (storyViewerState); оказался на нём (ленту подменили) — сразу дальше.
+  const skipped = isSkippedSlide(slide, v3)
+  useEffect(() => {
+    if (visible && state.open && skipped) dispatch({ type: 'ended' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, state.open, state.entry, skipped])
+
+  // Просмотр убрали вместе с хостом — время последнего слайда всё равно уходит.
+  useEffect(() => () => viewTimer.current.stop(), [])
+
+  // Отсчёт времени слайда: доля показанного — по часам его старта (`epoch`; постер вместо видео
+  // запускает часы слайда заново — `slideMark` переходит на них).
+  const slideMark = useRef(null)
+  const startSlideTime = () => {
+    const mark = { epoch: stateRef.current.epoch }
+    slideMark.current = mark
+    viewTimer.current.start({ story, slide, progress: () => storyClockPercent(clock.current, mark.epoch) })
+  }
+
+  // Слайд стал текущим (A1): время прежнего слайда, трекинг `view` и отметка «видел» у хоста.
+  useEffect(() => {
+    if (!visible || !state.open) return
+    viewTimer.current.finish()
+    if (story && slide && !skipped) {
+      if (onSlideView) onSlideView(story, slide)
+      startSlideTime()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, state.open, state.entry])
+
+  // Перезапуск слайда (B3): у сторис v3 — тоже показ, `view` уходит снова (F4), время — заново.
+  useEffect(() => {
+    if (!state.restart || !visible || !state.open || !story || !slide) return
+    startSlideTime()
+    if (onSlideRestart) onSlideRestart(story, slide)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.restart])
+
   // Пауза хоста (`pause()` / `resume()` виджета, B8).
   useEffect(() => {
     if (state.open) dispatch({ type: paused ? 'pause' : 'resume', reason: STORY_PAUSE.HOST })
@@ -259,7 +362,12 @@ export default function StoryViewer({
   // Фон и погасший экран (B6).
   useEffect(() => {
     if (!visible) return undefined
-    const apply = (active) => dispatch({ type: active ? 'resume' : 'pause', reason: STORY_PAUSE.BACKGROUND })
+    const apply = (active) => {
+      // Время слайда уходит сразу при уходе в фон и считается заново после возврата (`view_time`).
+      if (active) viewTimer.current.resume()
+      else viewTimer.current.suspend()
+      dispatch({ type: active ? 'resume' : 'pause', reason: STORY_PAUSE.BACKGROUND })
+    }
     // Android `blur` / `focus` — фокус окна активити, а не модалки: окно просмотра забирает его при
     // открытии и отдаёт при закрытии, так что `blur` ставил паузу, которую ничто не снимало.
     const subscriptions = [AppState.addEventListener('change', (next) => apply(next === 'active'))]
@@ -283,7 +391,7 @@ export default function StoryViewer({
       dispatch({ type: 'resume', reason: STORY_PAUSE.SHARE })
     })
   }
-  const shareUrl = withShare ? storyShareUrl(story, slide) : null
+  const shareUrl = storyShareUrl(story, slide)
 
   // Сохранённые ответы опросов: по магазину и устройству; без `did` не читаются и не пишутся.
   const pollStorage = useMemo(
@@ -316,6 +424,42 @@ export default function StoryViewer({
     dispatch({ type: 'back' })
   }
 
+  // Виджеты (DEV-4962): ответ — через транспорт хоста; принятый — хосту и переход `goto_slide_id`, если
+  // слайд к тому времени ещё на экране. Слайд ответа — тот, что был в отрисовке, где на виджет ответили:
+  // ответ сервера приходит позже, и тогда на экране может быть уже другой слайд.
+  const shownEntry = state.entry
+  const widgetAnswered = useRef(onWidgetAnswer)
+  widgetAnswered.current = onWidgetAnswer
+  const gotoTimer = useRef(null)
+  useEffect(() => () => clearTimeout(gotoTimer.current), [])
+  const widgetSend =
+    v3 && widgetTransport && story && slide
+      ? (widget, params) => widgetTransport.answerWidget(story.id, slide.id, widget.id, params)
+      : undefined
+  const onWidget = (widget, payload, params) => {
+    const shownStory = story
+    const shownSlide = slide
+    const entry = shownEntry
+    // Прежний ответ, который вернул сервер (409), — не новый: без события.
+    if (params && widgetAnswered.current && shownStory && shownSlide) {
+      try {
+        widgetAnswered.current(shownStory, shownSlide, storyWidgetEventParams(widget, payload, params), payload)
+      } catch (error) {
+        // Уведомление хоста не мешает переходу.
+      }
+    }
+    const target = storyWidgetGotoSlide(widget, payload)
+    if (!target) return
+    clearTimeout(gotoTimer.current)
+    gotoTimer.current = setTimeout(() => {
+      const current = stateRef.current
+      // Ушли со слайда (или закрыли просмотр) — перехода нет.
+      if (!current.open || current.closing || current.entry !== entry) return
+      dispatch({ type: 'goto', slideId: target })
+    }, storyWidgetGotoDelay(widget, payload))
+  }
+  const skippedSlides = useMemo(() => storySkippedSlides(storyJumps(state, story)), [state, story])
+
   // Громкость «вверх» включает звук (C7). У сторис v3 — только в этом просмотре: сохраняется лишь
   // выбор кнопки звука (R9), следующее открытие — с ним.
   useEffect(() => {
@@ -323,12 +467,20 @@ export default function StoryViewer({
     return listenVolumeUp(() => (v3 ? setMuted(false) : setSound(false)))
   }, [visible, setSound, v3])
 
-  // Медиа не готово за 10 с — ошибка и «Повторить» (C5). Видео, которое не загрузилось, повторяет
-  // само через 15 с; уход со слайда это отменяет. В фоне оба срока стоят и потом идут с остатка (F5).
+  // Видео-слайд, который можно заменить постером, пока не начал играть (DEV-4951, `watchVideoStart` JS
+  // SDK): нет данных 3 с — постер и признак медленной сети на это открытие; данные идут, но старта нет
+  // 10 с — постер только у этого слайда. Своего «Повторить» по 10 с у такого слайда нет. В фоне сроки
+  // стоят.
+  const posterWatch =
+    visible && state.open && state.media === 'loading' && !!v3 && canUseStoryPoster(slide, slowNetworkVideo) && !!storyVideoComponent()
+
+  // Медиа не готово за 10 с — ошибка и «Повторить» (C5), кроме видео под слежением за постером. Видео,
+  // которое не загрузилось, повторяет само через 15 с; уход со слайда это отменяет. В фоне оба срока
+  // стоят и потом идут с остатка (F5).
   const background = state.pauses.includes(STORY_PAUSE.BACKGROUND)
   const videoSlide = isVideoSlide(slide, v3)
   useFreezableTimeout(
-    visible && state.open && state.media === 'loading',
+    visible && state.open && state.media === 'loading' && !posterWatch,
     state.load,
     background,
     STORY_MEDIA_TIMEOUT,
@@ -341,6 +493,64 @@ export default function StoryViewer({
     STORY_VIDEO_RETRY_DELAY,
     () => dispatch({ type: 'retry' }),
   )
+
+  // Постер вместо видео под слежением (`posterWatch`).
+  const givePoster = (noData) => {
+    const current = stateRef.current
+    const source = behavior.current.source[current.story]
+    const frame = source && source.slides ? source.slides[current.slide] : null
+    if (!current.open || !frame) return
+    const p = posters.current
+    if (noData) {
+      p.slow = true
+      p.keep = null
+    } else {
+      p.keys.add(storySlideKey(source, frame))
+    }
+    refreshPosters()
+    if (slideMark.current) slideMark.current.epoch = current.epoch + 1
+    dispatch({ type: 'reload' })
+  }
+  const givePosterRef = useRef(givePoster)
+  givePosterRef.current = givePoster
+  const videoWatch = useRef(null)
+  useEffect(() => {
+    if (!posterWatch) return undefined
+    const watch = createStoryVideoWatch((noData) => givePosterRef.current(noData))
+    if (stateRef.current.pauses.includes(STORY_PAUSE.BACKGROUND)) watch.pause()
+    watch.start()
+    videoWatch.current = watch
+    return () => {
+      watch.stop()
+      if (videoWatch.current === watch) videoWatch.current = null
+    }
+  }, [posterWatch, state.load])
+  useEffect(() => {
+    const watch = videoWatch.current
+    if (!watch) return
+    if (background) watch.pause()
+    else watch.resume()
+  }, [background, posterWatch, state.load])
+  const onVideoData = useCallback(() => videoWatch.current && videoWatch.current.data(), [])
+
+  // Сеть стала известна как медленная (2G, NetInfo) при открытом просмотре: видео, которое ещё грузится,
+  // — постером сразу; играющее доигрывает, следующие — постером.
+  useEffect(() => {
+    if (!visible || !v3 || slowNetworkVideo !== 'poster') return undefined
+    return watchSlowNetwork((slow) => {
+      const current = stateRef.current
+      if (!slow || !current.open || posters.current.slow) return
+      const shownStory = data.current.stories[current.story]
+      const frame = shownStory && shownStory.slides ? shownStory.slides[current.slide] : null
+      if (current.media === 'loading' && canUseStoryPoster(frame, slowNetworkVideo)) {
+        givePosterRef.current(true)
+        return
+      }
+      posters.current.slow = true
+      posters.current.keep = frame ? storySlideKey(shownStory, frame) : null
+      refreshPosters()
+    })
+  }, [visible, v3, slowNetworkVideo, refreshPosters])
 
   // Следующий слайд — заранее в кэш картинок (C6): фон, превью видео или фото товара.
   useEffect(() => {
@@ -360,7 +570,9 @@ export default function StoryViewer({
   // после фона или подвисания слайд не проскакивает, а масштаб анимаций Android ни при чём.
   // У видео известной длины прогресс — позиция плеера, конец — его `onEnd`.
   const progress = useRef(new Animated.Value(0)).current
-  const clock = useRef({ epoch: -1, elapsed: 0, ended: false, report: null, since: null })
+  // Время слайда, мс, — часы анимаций появления элементов (DEV-4948): стоят вместе со слайдом.
+  const elapsed = useRef(new Animated.Value(0)).current
+  const clock = useRef({ epoch: -1, elapsed: 0, ended: false, report: null, since: null, fraction: 0, previous: null })
   const onVideoProgress = useCallback((positionMs) => {
     const c = clock.current
     // Отчёт, ушедший до перемотки перезапуска (F3), дальше прошедшего с начала времени — не берём.
@@ -379,6 +591,9 @@ export default function StoryViewer({
       const current = stateRef.current
       const c = clock.current
       if (c.epoch !== current.epoch) {
+        // Доля прежнего слайда — для его `view_time`, если время уходит позже смены часов.
+        c.previous = { epoch: c.epoch, fraction: c.fraction }
+        c.fraction = 0
         c.epoch = current.epoch
         c.elapsed = 0
         c.ended = false
@@ -391,7 +606,9 @@ export default function StoryViewer({
       } else if (running) {
         c.elapsed = Math.min(current.durationMs, c.elapsed + step)
       }
-      progress.setValue(current.durationMs > 0 ? c.elapsed / current.durationMs : 0)
+      c.fraction = current.durationMs > 0 ? Math.min(1, c.elapsed / current.durationMs) : 0
+      progress.setValue(c.fraction)
+      elapsed.setValue(c.elapsed)
       if (running && !c.ended && current.clock === 'timer' && c.elapsed >= current.durationMs) {
         c.ended = true
         dispatch({ type: 'ended' })
@@ -400,7 +617,12 @@ export default function StoryViewer({
     }
     frame = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(frame)
-  }, [visible, state.open, progress, dispatch])
+  }, [visible, state.open, progress, elapsed, dispatch])
+  // Новый показ слайда — анимации с нуля ещё до первого кадра: иначе элементы нового слайда на кадр
+  // показались бы по часам прежнего.
+  useLayoutEffect(() => {
+    if (clock.current.epoch !== state.epoch) elapsed.setValue(0)
+  }, [state.epoch, elapsed])
 
   const onVideoEnd = useCallback(() => {
     const c = clock.current
@@ -466,8 +688,9 @@ export default function StoryViewer({
             own.dragging = true
             dispatch({ type: 'pause', reason: STORY_PAUSE.DRAG })
           }
-          // Слайд едет за пальцем только вниз и только без шторки.
-          if (kind === 'vertical') translateY.setValue(Math.max(0, g.dy))
+          // Слайд едет за пальцем только вниз и только без шторки — и если вниз закрыть можно (`close_swipe`).
+          const downCloses = !(data.current.v3 && data.current.closeSwipe === 'up')
+          if (kind === 'vertical' && downCloses) translateY.setValue(Math.max(0, g.dy))
         },
         onPanResponderRelease: (event, g) => {
           if (gesture.current.keyboard) {
@@ -487,6 +710,7 @@ export default function StoryViewer({
               rtl: I18nManager.isRTL,
               sheetOpen: stateRef.current.sheetOpen,
               v3: data.current.v3,
+              closeSwipe: data.current.closeSwipe,
             }),
           )
         },
@@ -537,6 +761,9 @@ export default function StoryViewer({
       pollReanswerText,
       pollSubmitText,
       pollErrorText,
+      likeLabel,
+      dislikeLabel,
+      saveLabel,
     }),
     [
       productButtonText,
@@ -552,6 +779,9 @@ export default function StoryViewer({
       pollReanswerText,
       pollSubmitText,
       pollErrorText,
+      likeLabel,
+      dislikeLabel,
+      saveLabel,
     ],
   )
 
@@ -564,6 +794,8 @@ export default function StoryViewer({
         count={story.slides.length}
         current={state.slide}
         progress={progress}
+        skipped={skippedSlides}
+        elapsed={elapsed}
         playing={visible && storyPlayerShouldPlay(state)}
         muted={muted}
         onToggleMute={() => setSound(!muted)}
@@ -574,6 +806,7 @@ export default function StoryViewer({
         onBuffering={(active) => dispatch({ type: 'buffering', active })}
         onVideoProgress={onVideoProgress}
         onVideoEnd={onVideoEnd}
+        onVideoData={onVideoData}
         onRetry={() => dispatch({ type: 'retry' })}
         sheetOpen={state.sheetOpen}
         onSheetToggle={(open) => dispatch({ type: 'sheet', open })}
@@ -593,6 +826,13 @@ export default function StoryViewer({
         pollStorage={pollStorage}
         onPollHold={onPollHold}
         onPollFocus={onPollFocus}
+        actions={v3 ? actions : undefined}
+        actionState={story}
+        actionColor={actionColor}
+        actionActiveColor={actionActiveColor}
+        onAction={(action) => onAction && onAction(story, slide, action)}
+        widgetSend={widgetSend}
+        onWidgetAnswer={onWidget}
       />
     ) : null
 
@@ -636,6 +876,8 @@ export default function StoryViewer({
         </Animated.View>
         {/* Последним ребёнком модалки: презентер в корне приложения остался бы под ней. */}
         <ToastPresenter ref={toast} insets={{ top, bottom }} />
+        {/* Игра с кнопки слайда (DEV-4968) — модалкой внутри этой: иначе iOS не покажет её поверх. */}
+        <GameNestedHost />
       </View>
     </Modal>
   )
@@ -657,20 +899,36 @@ export const STORY_VIEWER_V3_PROPS = [
   'onSlideRestart',
   'onStoryLeave',
   'onHeaderPress',
+  'onSlideTime',
+  'actions',
+  'actionColor',
+  'actionActiveColor',
+  'onAction',
+  'likeLabel',
+  'dislikeLabel',
+  'saveLabel',
+  'closeSwipe',
+  'slowNetworkVideo',
+  'widgetTransport',
+  'onWidgetAnswer',
   'pollReanswerText',
   'pollSubmitText',
   'pollErrorText',
 ]
 
-/**
- * Просмотр кита (`PersonalizationStoryViewer` из `ui`): тот же StoryViewer без пропсов v3 и
- * без «Поделиться» — кнопки нет, даже если у слайда есть ссылка. Без транспорта опросы не рисуются.
- */
-export function KitStoryViewer(props) {
-  return <StoryViewer {...withoutProps(props, STORY_VIEWER_V3_PROPS)} withShare={false} />
-}
-
 const EMPTY_SEEN = Object.freeze({})
+const EMPTY_STORIES = Object.freeze([])
+
+/**
+ * Доля показанного слайда, %, по часам просмотра (`clock`): слайд с часами `epoch` — текущий или
+ * только что сменённый (`previous`); иначе 0.
+ */
+export function storyClockPercent(clock, epoch) {
+  if (!clock) return 0
+  if (clock.epoch === epoch) return (clock.fraction || 0) * 100
+  if (clock.previous && clock.previous.epoch === epoch) return (clock.previous.fraction || 0) * 100
+  return 0
+}
 
 /** «Назад» сразу после того, как клавиатура поля опроса спряталась, ещё относится к ней, мс. */
 const POLL_BACK_GRACE_MS = 500

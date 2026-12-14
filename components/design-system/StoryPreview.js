@@ -14,8 +14,11 @@ import Shimmer from './Shimmer'
  * Скелетон — обложка-скелетон и вместо подписи плашка 64x8 со скруглением 5 и бликом. Плашка
  * стоит по центру строки высотой 16, чтобы лента не прыгала, когда сторис загрузятся.
  *
+ * `video` / `videoPaused` — видео-превью кампании в обложке (StoryCover, DEV-4943).
+ *
  * @param {{ title?: string, source?: object, state?: 'default'|'pinned'|'viewed'|'skeleton',
  *           segments?: number, seenSegments?: number|number[], onPress?: Function,
+ *           video?: string, videoPaused?: boolean,
  *           renderIcon?: (svg: string, color: string, size: number) => React.ReactNode,
  *           style?: object }} props
  */
@@ -25,6 +28,10 @@ export default function StoryPreview({
   state = 'default',
   segments,
   seenSegments,
+  icon,
+  iconColor,
+  video,
+  videoPaused,
   onPress,
   renderIcon,
   style,
@@ -60,6 +67,10 @@ export default function StoryPreview({
         state={state}
         segments={segments}
         seenSegments={seenSegments}
+        icon={icon}
+        iconColor={iconColor}
+        video={skeleton ? undefined : video}
+        videoPaused={videoPaused}
         renderIcon={renderIcon}
       />
       {label}

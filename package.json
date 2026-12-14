@@ -1,6 +1,6 @@
 {
   "name": "@personaclick/rn-sdk",
-  "version": "5.0.1",
+  "version": "5.1.0",
   "description": "PersonaClick React Native SDK",
   "type": "module",
   "types": "./index.d.ts",
@@ -70,7 +70,8 @@
     "react-native-fs": "^2.20.0",
     "react-native-vector-icons": "^10.3.0",
     "react-native-video": "^6.4.5",
-    "react-native-volume-manager": "^2.0.8"
+    "react-native-volume-manager": "^2.0.8",
+    "react-native-webview": ">=13.0.0"
   },
   "peerDependenciesMeta": {
     "@react-native-clipboard/clipboard": {
@@ -89,6 +90,9 @@
       "optional": true
     },
     "react-native-volume-manager": {
+      "optional": true
+    },
+    "react-native-webview": {
       "optional": true
     }
   },

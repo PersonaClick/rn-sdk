@@ -156,9 +156,54 @@ describe('Stories V2 — handleLink', () => {
   })
 })
 
+describe('Stories V2 — handleLink on a cold start', () => {
+  beforeEach(() => {
+    fetchSharedStoryV3.mockReset()
+    resetStoriesLinkState()
+    setStoriesApiV3Domain('app.personaClick.ru')
+  })
+
+  afterEach(() => {
+    activeStoriesShow()?.finish()
+    setStoriesApiV3Domain(null)
+  })
+
+  test('the link comes before <SdkPopupOverlay> is mounted: the show waits for it', async () => {
+    fetchSharedStoryV3.mockResolvedValue(campaign)
+    const onError = jest.fn()
+    expect(handleStoriesLink(LINK, { sdk, onError })).toBe(true)
+    await flush()
+    const rendered = []
+    const detach = attachStoriesShowHost((request) => rendered.push(request))
+    try {
+      expect(rendered).toHaveLength(1)
+      expect(rendered[0].options.preloaded.slideId).toBe('37')
+      expect(onError).not.toHaveBeenCalled()
+    } finally {
+      detach()
+    }
+  })
+
+  test('no overlay in 15 s: onError of the show, nothing is shown', async () => {
+    jest.useFakeTimers()
+    try {
+      fetchSharedStoryV3.mockResolvedValue(campaign)
+      const onError = jest.fn()
+      handleStoriesLink(LINK, { sdk, onError })
+      for (let i = 0; i < 5; i += 1) await Promise.resolve()
+      jest.advanceTimersByTime(15000)
+      expect(onError).toHaveBeenCalledTimes(1)
+      expect(String(onError.mock.calls[0][0])).toMatch(/SdkPopupOverlay/)
+      expect(activeStoriesShow()).toBeNull()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+})
+
 describe('Stories V2 — widget statics', () => {
   test('apiV3Domain reads and writes the SDK setting; handleLink is there', () => {
-    const { PersonalizationStories } = require('../internal/v3')
+    const { PersonalizationStories } = require('../ui')
     PersonalizationStories.apiV3Domain = 'app.personaClick.ru'
     expect(PersonalizationStories.apiV3Domain).toBe('app.personaClick.ru')
     PersonalizationStories.apiV3Domain = null

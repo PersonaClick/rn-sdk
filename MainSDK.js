@@ -43,6 +43,7 @@ import displayPush from './lib/push/displayPush'
 import Performer from './lib/performer'
 import { nativeBridge, DEFAULT_STREAM } from './lib/native/bridge'
 import { trackingEvents, sourceTypeValue, contractPurchase } from './lib/tracking/trackingEvents'
+import { POPUP_RECOMMENDER, rememberPopupSource, takePopupSource, withPopupSource } from './lib/popupsV3/attribution'
 import { SdkError } from './lib/facade/errors'
 import { blankSearchRequest } from './utils'
 import { isOverOneWeekAgo } from './utils'
@@ -195,7 +196,7 @@ async function getSourceParams(shop_id) {
 export var DEBUG = false
 
 /**
- * Popups v3 hook: the engine is attached by `PersonalizationPopups.of(sdk)` (internal/v3) and stays
+ * Popups v3 hook: the engine is attached by `PersonalizationPopups.of(sdk)` (ui) and stays
  * absent otherwise. A failing hook never breaks the SDK call that triggered it.
  * @param {MainSDK} sdk
  * @param {string} hook
@@ -336,6 +337,38 @@ const NATIVE_TRACKING = {
   },
 }
 
+/** The events a popup's source goes to when they have none of their own (DEV-4970). */
+const POPUP_SOURCED = new Set(['productView', 'addToCart'])
+
+const isPopupSource = (source) => source != null && typeof source === 'object' && source.type === POPUP_RECOMMENDER
+
+/**
+ * A tracking call on the native SDK that may carry a popup's source (DEV-4970): a product view or cart
+ * without a source of its own takes the one a tap on a popup's link left, and an event with the `popup`
+ * source goes through the native queue's raw entry with its `recommended_by` — the native SDKs do not
+ * know the type. Everything else goes as before, in the order of the calls.
+ */
+function popupSourcedNatively(sdk, name, args, call) {
+  const own = args[1]
+  const prepare = async () => {
+    if (!isPopupSource(own) && (own != null || !POPUP_SOURCED.has(name))) {
+      return () => sdk._native[call[0]](sdk.shop_id, ...call.slice(1))
+    }
+    // Validate before consuming the one-shot source: a rejected product event must not lose it.
+    let event
+    try {
+      event = trackingEvents[name](...args)
+    } catch (error) {
+      if (isPopupSource(own)) throw error
+      return () => sdk._native[call[0]](sdk.shop_id, ...call.slice(1))
+    }
+    const popup = own == null ? await takePopupSource(sdk.shop_id) : null
+    if (!popup && !isPopupSource(own)) return () => sdk._native[call[0]](sdk.shop_id, ...call.slice(1))
+    return () => sdk._queueNow({ path: event.path, body: { ...event.body, ...(popup || {}) } })
+  }
+  return sdk._inOrder(prepare).then(() => undefined)
+}
+
 /**
  * The contract's `tracking` namespace of `sdk` (`sdk/contract/tracking.md`). With the native module each
  * method calls the native SDK's method of the same name, which checks the arguments and queues the event;
@@ -356,6 +389,7 @@ function createTracking(sdk) {
       }
       if (name === 'purchase') popupsV3Hook(sdk, 'onPurchase')
       if (name === 'custom') popupsV3Hook(sdk, 'onTrackEvent', args[0])
+      if (sdk._native && (POPUP_SOURCED.has(name) || isPopupSource(args[1]))) return popupSourcedNatively(sdk, name, args, call)
       // Android's module resolves with null, iOS's with nothing: the same void on both.
       return (sdk._native ? sdk._nativeCall(...call) : sdk._sendEvent(call)).then(() => undefined)
     }
@@ -363,7 +397,15 @@ function createTracking(sdk) {
   api.setSource = (source) => {
     try {
       if (source == null || typeof source !== 'object') throw new SdkError('invalidArgument', 'source must be { type, code }')
-      sdk._setSource(sourceTypeValue(source.type), source.code)
+      const type = sourceTypeValue(source.type)
+      // A popup's source is kept by this JavaScript for the next product view or cart (DEV-4970).
+      if (type === POPUP_RECOMMENDER) {
+        if (sdk._released) throw releasedError()
+        if (typeof source.code !== 'string' || source.code.trim() === '') throw new SdkError('invalidArgument', 'source.code must be a non-empty string')
+        rememberPopupSource(sdk.shop_id, source.code)
+        return
+      }
+      sdk._setSource(type, source.code)
     } catch (error) {
       console.error('[SDK] tracking.setSource:', error?.message ?? error)
     }
@@ -1384,7 +1426,7 @@ class MainSDK extends Performer {
     return new Promise((resolve, reject) => {
       this.push(async () => {
         try {
-          const params = { shop_id: this.shop_id, stream: this.stream, segment: this.segment, ...body }
+          const params = { shop_id: this.shop_id, stream: this.stream, segment: this.segment, ...(path === 'push' ? await withPopupSource(this.shop_id, body) : body) }
           if (path === 'push') Object.assign(params, await getSourceParams(this.shop_id))
           const response = await this._request(path, {
             headers: { 'Content-Type': 'application/json' },
@@ -1952,13 +1994,17 @@ class MainSDK extends Performer {
     if (event === 'purchase') popupsV3Hook(this, 'onPurchase')
     if (this._native) {
       // Its turn is taken now, while its fields are built: a `tracking.*` call made after it goes after it.
-      this._inOrder(() => convertParams(event, options).then((body) => () => this._trackNatively(body)))
+      this._inOrder(() =>
+        convertParams(event, options)
+          .then((body) => withPopupSource(this.shop_id, body))
+          .then((body) => () => this._trackNatively(body))
+      )
         .catch((error) => console.error('[SDK] track failed:', error?.message ?? error))
       return
     }
     this.push(async () => {
       try {
-        const queryParams = await convertParams(event, options)
+        const queryParams = await withPopupSource(this.shop_id, await convertParams(event, options))
         const sourceParams = await getSourceParams(this.shop_id)
         Object.assign(queryParams, sourceParams)
         const response = await this._request('push', {
@@ -2008,6 +2054,8 @@ class MainSDK extends Performer {
       } catch (_) {
         return this._queueNow({ path: 'push', body })
       }
+      // The native SDKs do not know the popup's source (DEV-4970): the raw entry, with its recommended_by.
+      if (source.type === POPUP_RECOMMENDER) return this._queueNow({ path: 'push', body })
     }
     switch (body.event) {
       case 'view':

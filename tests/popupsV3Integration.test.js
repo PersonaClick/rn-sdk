@@ -76,7 +76,8 @@ describe('Popups v3 — through the SDK', () => {
     expect(list.withCredentials).toBe(false)
     expect(require('../components/Popup/overlayLayers').__layers.has('popupsV3')).toBe(true)
 
-    const entries = popupsV3Entries()
+    // 181 с картинкой ждёт её загрузки (DEV-4957), поэтому порядок показа — по id.
+    const entries = popupsV3Entries().sort((a, b) => a.popup.id - b.popup.id)
     expect(entries.map((entry) => [entry.popup.id, entry.slot])).toEqual([
       [181, 'banner-top'],
       [182, 'modal'],
@@ -88,7 +89,7 @@ describe('Popups v3 — through the SDK', () => {
       [`${APP}/181/events`, 'show'],
       [`${APP}/182/events`, 'show'],
     ])
-    expect(calls((config) => /\/events$/.test(String(config.url)))[0].data).toEqual({ shop_id: sdk.shop_id, did: 'did-1', sid: 'sid-1', event: 'show' })
+    expect(calls((config) => /\/events$/.test(String(config.url)))[0].data).toEqual({ shop_id: sdk.shop_id, did: 'did-1', sid: 'sid-1', event: 'show', stream: 'android' })
 
     entries[1].close()
     await flush()
@@ -193,7 +194,7 @@ describe('Popups v3 — through the SDK', () => {
     }
     popupsV3Entries()[0].openProduct(product)
     await flush()
-    expect(openURL).toHaveBeenCalledWith('https://shop.test/7')
+    expect(openURL).toHaveBeenCalledWith('https://shop.test/7?recommended_by=popup&recommended_code=182')
     expect(popupsV3Entries().map((entry) => entry.popup.id)).toEqual([182])
     expect(console.log).toHaveBeenCalledWith('[Popups v3] product handler failed: boom')
 
@@ -239,7 +240,7 @@ describe('Popups v3 — through the SDK', () => {
     }
     press('personaClick://game')
     await flush()
-    expect(openURL.mock.calls).toEqual([['https://demo.personaClick.ru/'], ['personaClick://game'], ['personaClick://game']])
+    expect(openURL.mock.calls).toEqual([['https://demo.personaClick.ru/?recommended_by=popup&recommended_code=182'], ['personaClick://game?recommended_by=popup&recommended_code=182'], ['personaClick://game?recommended_by=popup&recommended_code=182']])
     expect(console.log).toHaveBeenCalledWith('[Popups v3] link handler failed: boom')
     expect(popupsV3Entries().map((entry) => entry.popup.id)).toEqual([182])
 
@@ -252,12 +253,23 @@ describe('Popups v3 — through the SDK', () => {
     // Попап закрыт сразу после ответа хука — раньше, чем хост успеет что-то показать поверх.
     expect(popupsV3Entries()).toHaveLength(0)
     await flush()
-    expect(handled).toEqual([['personaClick://game', 1]])
+    expect(handled).toEqual([['personaClick://game?recommended_by=popup&recommended_code=182', 1]])
     expect(openURL).toHaveBeenCalledTimes(3)
     expect(events()).toEqual(['click', 'click', 'click', 'click'])
 
     popups.onLink = 'not a function'
     expect(popups.onLink).toBeNull()
+  })
+
+  test('the layer draws the record of the engine itself: runtime variables set after the show (a prize and its code) are there for a new render', async () => {
+    backend({ popups: [live.payload.popups[1]] })
+    const sdk = newSdk()
+    PersonalizationPopups.of(sdk).enabled = true
+    await flush()
+    const [entry] = popupsV3Entries()
+    entry.setRuntime({ wheel_prize: 'PRIZE10', promo_code: 'PRIZE10' })
+    expect(popupsV3Entries()[0].runtime).toEqual({ wheel_prize: 'PRIZE10', promo_code: 'PRIZE10' })
+    entry.close()
   })
 
   // Последним: старый попап остаётся на экране в синглтоне оверлея до конца файла.
