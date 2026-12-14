@@ -18,10 +18,7 @@ export const STORY_DEFAULT_DURATION = 10
 /** Непустая строка. */
 export const hasText = (value) => typeof value === 'string' && value.trim().length > 0
 
-/**
- * Пропсы без перечисленных: так компоненты кита отбрасывают пропсы v3 — их принимает только шлюз
- * internal/v3.
- */
+/** Пропсы без перечисленных: так публичный `show()` отбрасывает внутренние параметры показа. */
 export function withoutProps(props, names) {
   const rest = { ...(props || {}) }
   names.forEach((name) => delete rest[name])
@@ -349,6 +346,29 @@ const pick = (element, snake, camel) => (element[snake] !== undefined ? element[
 
 /** Кегль текст-блока сторис v3 без своего — основной текст кита (Base, 16; у JS — кегль страницы). */
 export const STORY_TEXT_V3_FONT_SIZE = 16
+/** Границы кегля текст-блока сторис v3 (`font_size`, DEV-4947): целое 8–96. */
+export const STORY_TEXT_V3_FONT_SIZE_MIN = 8
+export const STORY_TEXT_V3_FONT_SIZE_MAX = 96
+
+/**
+ * Кегль текст-блока сторис v3: любое целое 8–96 (раньше ЛК давал только 11–36 из списка), за
+ * границами — к ближней; нет или не число — `STORY_TEXT_V3_FONT_SIZE`.
+ */
+export function storyV3FontSize(value) {
+  const size = toDecimal(value)
+  if (size === null || !(size > 0)) return STORY_TEXT_V3_FONT_SIZE
+  return Math.min(STORY_TEXT_V3_FONT_SIZE_MAX, Math.max(STORY_TEXT_V3_FONT_SIZE_MIN, Math.round(size)))
+}
+
+/**
+ * Имя шрифта проекта (`font_family` текст-блока v3, DEV-4947) — как у JS SDK: без кавычек и обратной
+ * косой черты, без пробелов по краям; пусто — `undefined`.
+ */
+export function storyFontFamilyName(value) {
+  if (typeof value !== 'string') return undefined
+  const name = value.replace(/["'\\]/g, '').trim()
+  return name ? name : undefined
+}
 
 /** Признак жирности или курсива: `true`, `1` или `"true"`. */
 const isOn = (value) => value === true || value === 1 || value === 'true'
@@ -365,7 +385,8 @@ const firstOf = (element, keys) => {
  * (`backgroundOpacity` из `text_background_color_opacity`: `"NN%"`, число 0–100 или доля 0–1; у сторис
  * v3 — проценты всегда, как JS, `storyV3Opacity`): блок
  * кладёт её на подложку, так что годится любой цвет, который понимает React Native, — hex, rgb(),
- * именованный. Кегля нет — 20 (small), у сторис v3 — основной текст кита (R4); интерлиньяж —
+ * именованный. Кегля нет — 20 (small), у сторис v3 — основной текст кита (R4), а свой — целое 8–96
+ * (DEV-4947); шрифт проекта v3 — `fontFamily` (`font_family`), базовое семейство — `fontType`; интерлиньяж —
  * storyTextLineHeight (C15). Жирность — `bold`, курсив — `italic`; у сторис v3 ещё и старые
  * `text_bold` / `text_italic` (R4). Пустой текст — `null` (C15: такие блоки пропускаются).
  *
@@ -376,7 +397,9 @@ export function storyTextBlockProps(element, v3 = false) {
   const el = element || {}
   const text = pick(el, 'text_input', 'textInput')
   if (!hasText(text)) return null
-  const fontSize = toNumber(pick(el, 'font_size', 'fontSize')) || (v3 ? STORY_TEXT_V3_FONT_SIZE : STORY_TEXT_PRESETS.small.fontSize)
+  const fontSize = v3
+    ? storyV3FontSize(pick(el, 'font_size', 'fontSize'))
+    : toNumber(pick(el, 'font_size', 'fontSize')) || STORY_TEXT_PRESETS.small.fontSize
   const rawOpacity = pick(el, 'text_background_color_opacity', 'textBackgroundColorOpacity')
   const rawBackground = pick(el, 'text_background_color', 'textBackgroundColor')
   // У сторис v3 верная прозрачность заменяет альфу цвета (`storyV3TextBackground`).
@@ -401,6 +424,8 @@ export function storyTextBlockProps(element, v3 = false) {
     bold: v3 ? isOn(bold) : bold === true || bold === 'true',
     italic: v3 ? isOn(italic) : italic === true || italic === 'true',
     fontType: hasText(fontType) ? fontType : undefined,
+    // Шрифт проекта (DEV-4947) — только у v3; без него в приложении — `fontType`.
+    fontFamily: v3 ? storyFontFamilyName(pick(el, 'font_family', 'fontFamily')) : undefined,
     yOffset: y === undefined || y === null || y === '' ? undefined : Math.max(0, Math.min(100, toNumber(y))),
     promocode: hasText(promocode) ? promocode.trim() : undefined,
   }
@@ -757,6 +782,16 @@ export function storyButtonTarget(button, product, os) {
 }
 
 /**
+ * Код игры кнопки слайда (DEV-4968): `action: "game"` и непустой `game_code`, иначе `null` —
+ * кнопка-ссылка (по умолчанию `action: "link"`). Ссылки такой кнопки — запасные для SDK без игр.
+ */
+export function storyGameCode(button) {
+  const el = button || {}
+  if (el.action !== 'game' || !hasText(el.game_code)) return null
+  return el.game_code.trim()
+}
+
+/**
  * Id, который примет `track/stories` (A6): целое положительное число (или строка из него). У
  * динамических товарных слайдов id вида `39_0` — такие не трекаются.
  */
@@ -778,17 +813,45 @@ export function withSlideSeen(seen, storyId, slideId) {
   return { ...(seen || {}), [key]: [...list, id] }
 }
 
+/** Тип кампании-ссылки ленты v3 (DEV-4942, `stories-link` JS SDK): слайдов нет, тап по обложке — переход. */
+export const STORY_LINK_CAMPAIGN_TYPE = 'link'
+
+/** Кампания-ссылка (`type: link`). */
+export const isLinkCampaign = (story) => !!story && story.type === STORY_LINK_CAMPAIGN_TYPE
+
+/**
+ * Ссылка кампании-ссылки для платформы: диплинк своей платформы (`link_android` / `link_ios`), без
+ * него — `link` сайта; у других кампаний и без ссылки — `""`. Без `os` — только `link`.
+ *
+ * @param {object} story
+ * @param {'android'|'ios'|string|null} [os]
+ */
+export function storyCampaignLink(story, os = null) {
+  if (!isLinkCampaign(story)) return ''
+  const own = os === 'android' ? story.link_android : os === 'ios' ? story.link_ios : null
+  const found = [own, story.link].find(hasText)
+  return found ? found.trim() : ''
+}
+
+/** Виртуальный слайд кампании-ссылки в событиях: `"{story_id}_0"`. */
+export const storyLinkSlideId = (story) => `${story.id}_0`
+
 /**
  * Сторис, которые можно показать: со слайдами (C16) и без повторов id — сервер иногда отдаёт
  * одну сторис дважды; остаётся первая, иначе ключи списка и просмотренность по id склеиваются.
+ * Кампания-ссылка (лента v3, DEV-4942) — без слайдов, но в ленте, если у неё есть ссылка для
+ * платформы `os` (`storyCampaignLink`); нет — не показывается.
  *
  * @param {object[] | null | undefined} stories сторис из ответа `getStories`
+ * @param {'android'|'ios'|string|null} [os] платформа ссылок кампаний-ссылок
  * @returns {object[]}
  */
-export function playableStories(stories) {
+export function playableStories(stories, os = null) {
   const ids = new Set()
   return (Array.isArray(stories) ? stories : []).filter((story) => {
-    if (!Array.isArray(story?.slides) || story.slides.length === 0) return false
+    if (isLinkCampaign(story)) {
+      if (!storyCampaignLink(story, os)) return false
+    } else if (!Array.isArray(story?.slides) || story.slides.length === 0) return false
     const id = String(story.id)
     if (ids.has(id)) return false
     ids.add(id)

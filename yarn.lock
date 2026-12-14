@@ -2090,6 +2090,7 @@ __metadata:
     react-native-vector-icons: ^10.3.0
     react-native-video: ^6.4.5
     react-native-volume-manager: ^2.0.8
+    react-native-webview: ">=13.0.0"
   peerDependenciesMeta:
     "@react-native-clipboard/clipboard":
       optional: true
@@ -2102,6 +2103,8 @@ __metadata:
     react-native-video:
       optional: true
     react-native-volume-manager:
+      optional: true
+    react-native-webview:
       optional: true
   languageName: unknown
   linkType: soft

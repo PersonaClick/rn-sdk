@@ -24,7 +24,7 @@ export const STORY_PAUSE = Object.freeze({
   HOST: 'host',
   /** Открыто системное окно «Поделиться». */
   SHARE: 'share',
-  /** Карточку опроса держат пальцем, в её поле фокус или ответ отправляется. */
+  /** Карточку опроса или виджета держат пальцем, в её поле фокус или ответ отправляется. */
   POLL: 'poll',
   /** Медиа ещё не готово или видео подгружается (C4, C5). */
   LOADING: 'loading',
@@ -68,10 +68,23 @@ export const STORY_VIEWER_CLOSED = Object.freeze({
   clock: 'timer',
   /** Длина текущего слайда, мс. */
   durationMs: 0,
+  /**
+   * Переходы виджетов по `goto_slide_id` (DEV-4962): `{ [storyId]: [{ from, to }] }` — номера слайдов
+   * по порядку. Как `widget_jumps` JS SDK: живут в просмотре и после закрытия (кампания, открытая снова
+   * на слайде после перехода, помнит прогресс и путь «назад»), сбрасываются, когда кампанию досмотрели.
+   */
+  jumps: {},
 })
 
 /** Счётчики, которые переживают открытие и закрытие: эффекты просмотра следят за их ростом. */
-const counters = (state) => ({ entry: state.entry, epoch: state.epoch, load: state.load, restart: state.restart, leave: state.leave })
+const counters = (state) => ({
+  entry: state.entry,
+  epoch: state.epoch,
+  load: state.load,
+  restart: state.restart,
+  leave: state.leave,
+  jumps: state.jumps || {},
+})
 
 /**
  * С какого слайда открыть сторис. Старая лента — A4 (`storyStartSlide` по виденным). Сторис v3 — как JS
@@ -140,10 +153,43 @@ function restartSlide(state) {
 /** Сколько последних уходов из сторис держит `left` (их забирает просмотр после каждого шага). */
 const LEFT_KEPT = 64
 
-/** Ушли из сторис `index` вперёд (R8): досмотрев её, пройдя насквозь или свайпом к следующей. */
-const leaving = (state, index, completed) => {
+/**
+ * Ушли из сторис `index` вперёд (R8): досмотрев её, пройдя насквозь или свайпом к следующей. Досмотренная
+ * забывает переходы виджетов (`jumps`).
+ */
+const leaving = (state, index, completed, stories = null) => {
   const leave = state.leave + 1
-  return { ...state, leave, left: [...(state.left || []), { story: index, completed, seq: leave }].slice(-LEFT_KEPT) }
+  const next = { ...state, leave, left: [...(state.left || []), { story: index, completed, seq: leave }].slice(-LEFT_KEPT) }
+  const story = completed && stories ? stories[index] : null
+  const key = story ? String(story.id) : null
+  if (key !== null && next.jumps && next.jumps[key]) {
+    const jumps = { ...next.jumps }
+    delete jumps[key]
+    next.jumps = jumps
+  }
+  return next
+}
+
+const jumpsOf = (state, story) => (story && state.jumps && state.jumps[String(story.id)]) || EMPTY_JUMPS
+const EMPTY_JUMPS = Object.freeze([])
+
+/** Переходы виджетов в сторис (`jumps` состояния) — для пустых полосок прогресса (`storySkippedSlides`). */
+export function storyJumps(state, story) {
+  return jumpsOf(state, story)
+}
+
+/**
+ * Переход на слайд `slideId` текущей сторис (`goToSlide` JS SDK, DEV-4962): слайд становится текущим, переход
+ * запоминается. Нет такого слайда или он на экране — ничего.
+ */
+function goTo(state, action) {
+  const stories = action.stories || []
+  const story = stories[state.story]
+  const index = slidesOf(story).findIndex((item) => item && String(item.id) === String(action.slideId))
+  if (index < 0 || index === state.slide) return state
+  const key = String(story.id)
+  const jumps = { ...(state.jumps || {}), [key]: [...jumpsOf(state, story), { from: state.slide, to: index }] }
+  return startSlide({ ...state, jumps }, stories, state.story, index, action)
 }
 
 /**
@@ -213,7 +259,7 @@ function next(state, action) {
   const stories = action.stories || []
   const target = storyShownSlide(stories[state.story], state.slide + 1, 1, action.v3)
   if (target >= 0) return startSlide(state, stories, state.story, target, action)
-  return enterStory(leaving(state, state.story, true), action, state.story + 1, 1)
+  return enterStory(leaving(state, state.story, true, stories), action, state.story + 1, 1)
 }
 
 /**
@@ -223,6 +269,14 @@ function next(state, action) {
  */
 function previous(state, action) {
   const stories = action.stories || []
+  // После перехода виджета «назад» возвращает на слайд виджета (JS SDK, `prev`).
+  const story = stories[state.story]
+  const jumps = jumpsOf(state, story)
+  const jump = jumps[jumps.length - 1]
+  if (jump && jump.to === state.slide && jump.from >= 0 && jump.from < slidesOf(story).length) {
+    const rest = { ...state.jumps, [String(story.id)]: jumps.slice(0, -1) }
+    return startSlide({ ...state, jumps: rest }, stories, state.story, jump.from, action)
+  }
   const target = storyShownSlide(stories[state.story], state.slide - 1, -1, action.v3)
   if (target >= 0) return startSlide(state, stories, state.story, target, action)
   const moved = enterFrom(state, action, state.story - 1, -1)
@@ -252,7 +306,10 @@ function previous(state, action) {
  * - `sheet` `{ open }`; `pause` / `resume` `{ reason }`;
  * - `mediaReady` `{ durationMs? }` — медиа готово; длина видео, если известна (C4, C5);
  * - `animationLoop` `{ loopMs }` — проход GIF фона: слайд идёт по большему из него и админки (G2);
- * - `buffering` `{ active }`; `mediaFailed`; `retry` (C5).
+ * - `buffering` `{ active }`; `mediaFailed`; `retry` (C5);
+ * - `goto` `{ slideId }` — слайд текущей сторис по id: переход виджета (DEV-4962), «назад» вернёт обратно;
+ * - `reload` — медиа текущего слайда заменено (постер вместо видео, DEV-4951): грузится заново, время
+ *   с нуля по `duration`, без нового показа.
  */
 export function storyViewerReducer(state, action) {
   switch (action.type) {
@@ -312,6 +369,8 @@ export function storyViewerReducer(state, action) {
     case 'next':
     case 'ended':
       return next(state, action)
+    case 'goto':
+      return goTo(state, action)
     case 'previous':
       return previous(state, action)
     case 'back':
@@ -357,6 +416,25 @@ export function storyViewerReducer(state, action) {
       let pauses = withPause(state.pauses, STORY_PAUSE.LOADING, false)
       pauses = withPause(pauses, STORY_PAUSE.ERROR, true)
       return { ...state, media: 'error', pauses }
+    }
+    case 'reload': {
+      // Медиа слайда заменили (видео → постер на медленной сети, DEV-4951): тот же слайд, без нового
+      // показа (`entry`), медиа и часы — заново, время — по `duration` слайда.
+      const slide = slidesOf((action.stories || [])[state.story])[state.slide]
+      if (!slide) return state
+      const loading = slideNeedsMedia(slide, action.canPlayVideo !== false, action.v3)
+      let pauses = withPause(state.pauses, STORY_PAUSE.ERROR, false)
+      pauses = withPause(pauses, STORY_PAUSE.LOADING, loading)
+      pauses = withPause(pauses, STORY_PAUSE.POLL, false)
+      return {
+        ...state,
+        media: loading ? 'loading' : 'ready',
+        pauses,
+        epoch: state.epoch + 1,
+        load: state.load + 1,
+        clock: 'timer',
+        durationMs: slideDuration(slide) * 1000,
+      }
     }
     case 'retry': {
       if (state.media !== 'error') return state
@@ -511,13 +589,28 @@ export function storyDragKind({ dx, dy }, sheetOpen = false) {
  *   шторкой — ничего. У сторис v3, как JS SDK, только по длине: вверх или вниз дальше
  *   STORY_V3_CLOSE_DISTANCE — закрыть (вверх — `{ type: 'close', up: true }`, слайд уезжает вверх);
  *   быстрый короткий рывок не закрывает.
+ *   `closeSwipe` (тема блока, DEV-4951, только у v3): `down` — закрывает только свайп вниз, `up` — только
+ *   вверх, `any` (и всё прочее) — любой.
  * - Вбок — соседняя сторис (B4), в RTL зеркально; с открытой шторкой — ничего. У сторис v3 ещё `far`:
  *   свайп длиннее STORY_V3_CLOSE_DISTANCE — только такой закрывает просмотр у краёв ленты (как JS SDK).
  *
  * @param {{ dx: number, dy: number, vx?: number, vy?: number, x: number, width: number,
- *           held?: boolean, rtl?: boolean, sheetOpen?: boolean, v3?: boolean }} gesture
+ *           held?: boolean, rtl?: boolean, sheetOpen?: boolean, v3?: boolean,
+ *           closeSwipe?: 'any'|'down'|'up' }} gesture
  */
-export function storyGestureOutcome({ dx, dy, vx = 0, vy = 0, x, width, held = false, rtl = false, sheetOpen = false, v3 = false }) {
+export function storyGestureOutcome({
+  dx,
+  dy,
+  vx = 0,
+  vy = 0,
+  x,
+  width,
+  held = false,
+  rtl = false,
+  sheetOpen = false,
+  v3 = false,
+  closeSwipe = 'any',
+}) {
   if (held) return null
   if (Math.abs(dx) <= STORY_TAP_SLOP && Math.abs(dy) <= STORY_TAP_SLOP) {
     return { type: 'tap', zone: storyTapZone(x, width, rtl) }
@@ -526,8 +619,9 @@ export function storyGestureOutcome({ dx, dy, vx = 0, vy = 0, x, width, held = f
   if (Math.abs(dy) > Math.abs(dx)) {
     if (v3) {
       // Только по длине, как JS SDK: быстрый короткий рывок не закрывает.
-      if (dy < -STORY_V3_CLOSE_DISTANCE) return { type: 'close', up: true }
-      return dy > STORY_V3_CLOSE_DISTANCE ? { type: 'close' } : null
+      // Направление — из темы блока (`close_swipe`, как `closesBySwipe` JS SDK).
+      if (dy < -STORY_V3_CLOSE_DISTANCE && closeSwipe !== 'down') return { type: 'close', up: true }
+      return dy > STORY_V3_CLOSE_DISTANCE && closeSwipe !== 'up' ? { type: 'close' } : null
     }
     return dy > 0 && (dy > STORY_CLOSE_DISTANCE || vy > STORY_CLOSE_VELOCITY) ? { type: 'close' } : null
   }

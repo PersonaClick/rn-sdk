@@ -13,14 +13,20 @@ import { usePersonalizationTheme } from '../../theme/personalization-theme'
  * `progress` — число или Animated.Value (просмотрщик ведёт его анимацией; заливка тогда идёт
  * шириной в процентах, то есть JS-драйвером).
  *
- * @param {{ count: number, current?: number, progress?: number|object, style?: object }} props
+ * `skipped` — номера слайдов, через которые перескочил переход виджета (DEV-4962): они пустые и до
+ * `current`.
+ *
+ * @param {{ count: number, current?: number, progress?: number|object, skipped?: Set<number>|number[],
+ *           style?: object }} props
  */
-export default function StoryProgress({ count, current = 0, progress = 0, style }) {
+export default function StoryProgress({ count, current = 0, progress = 0, skipped, style }) {
   const { colors } = usePersonalizationTheme()
   const total = Math.max(0, Math.floor(Number(count) || 0))
   const animated = progress && typeof progress.interpolate === 'function'
 
+  const jumped = skipped ? new Set(skipped) : null
   const fill = (index) => {
+    if (jumped && jumped.has(index) && index !== current) return '0%'
     if (index < current) return '100%'
     if (index > current) return '0%'
     if (animated) {

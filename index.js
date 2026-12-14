@@ -17,6 +17,9 @@ export const SDK_API_URL = 'https://api.personaclick.com/';
 // host with `app.` in place of `api.` — built, not written, so a build for another domain, which rewrites
 // SDK_API_URL whole, gets its own.
 export const SDK_APP_HOST = SDK_API_URL.replace(/^https?:\/\//i, '').replace(/[/?#].*$/, '').replace(/^api\./i, 'app.');
+// The CDN of the cluster, without the scheme: the game page (`https://{cdn}/games/index.html`). The API's host
+// with `cdn.` in place of `api.`, built the same way as SDK_APP_HOST; a build whose CDN is elsewhere rewrites it.
+export const SDK_CDN_HOST = SDK_API_URL.replace(/^https?:\/\//i, '').replace(/[/?#].*$/, '').replace(/^api\./i, 'cdn.');
 export const SDK_STORAGE_NAME = '@PersonaClick';
 export const SDK_PUSH_CHANNEL = 'PersonaClick';
 
@@ -29,6 +32,9 @@ export {
 
 export { PersonaClickError, UnknownShopIdError, AmbiguousShopError, SdkError } from './lib/facade/errors';
 export { PushEvent } from './lib/push/PushEvent';
+
+// Слушатель событий сторис и попапов v3 для внешней аналитики (DEV-4950): SdkEvents.on(source, callback).
+export { SdkEvents, SDK_EVENT_SOURCES } from './lib/sdkEvents';
 
 /**
  * The SDK — both the instance class and the multi-instance facade (Release 3).

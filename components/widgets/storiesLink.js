@@ -1,7 +1,7 @@
 import { awaitInstance, isAmbiguousDefault } from '../../lib/facade/facade'
 import { parseStoriesShareLink, playableStories, storiesShareLinkKey } from '../design-system/storySupport'
 import { fetchSharedStoryV3, resolveStoriesApiV3Domain } from './storiesApiV3'
-import { activeStoriesShow, closeOpenStoriesViewers, requestStoriesShow } from './storiesShow'
+import { activeStoriesShow, closeOpenStoriesViewers, requestStoriesShow, whenStoriesShowHost } from './storiesShow'
 
 /**
  * Открытие кампании по ссылке «Поделиться» — `PersonalizationStories.handleLink(url, options)`.
@@ -13,7 +13,8 @@ import { activeStoriesShow, closeOpenStoriesViewers, requestStoriesShow } from '
  * показываем ответ с первой сторис на слайде ссылки, если он в ней есть, иначе на `start_position`
  * (в обход «первого невиденного»); после показа — `shared_open` со слайдом, с которого начали. Ошибка, 404, пусто или 15 с без ответа — `onError`, ничего не
  * показываем, событий нет. Та же ссылка, пока грузится или её просмотр открыт, — повтор не нужен,
- * тоже `true`. Иначе `false`, и ничего не происходит.
+ * тоже `true`. Иначе `false`, и ничего не происходит. Холодный старт по ссылке: ссылка пришла
+ * раньше, чем смонтирован `<SdkPopupOverlay>`, — показ ждёт его до 15 с.
  */
 
 /** SDK и ответ — не дольше, мс (как у show, D). */
@@ -81,7 +82,7 @@ export function handleStoriesLink(url, options = {}) {
           release()
           return
         }
-        const present = () => {
+        const show = () => {
           release()
           requestStoriesShow({
             ...rest,
@@ -90,6 +91,13 @@ export function handleStoriesLink(url, options = {}) {
             sdk,
             preloaded: { response: { ...response, stories }, host, slideId: link.slideId },
             shared: key,
+          })
+        }
+        // Холодный старт: `<SdkPopupOverlay>` может ещё не смонтироваться — ждём его, как экран.
+        const present = () => {
+          whenStoriesShowHost(STORIES_LINK_TIMEOUT, () => {
+            if (id === sequence) show()
+            else release()
           })
         }
         if (closeOpenStoriesViewers()) setTimeout(present, STORIES_LINK_REOPEN_DELAY)

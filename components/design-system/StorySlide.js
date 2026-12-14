@@ -1,9 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { View, Text, Image, Pressable, Platform, StyleSheet } from 'react-native'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Animated, View, Text, Image, Pressable, Platform, StyleSheet } from 'react-native'
 import { PersonalizationColorSchemeProvider, fontFor, usePersonalizationTheme } from '../../theme/personalization-theme'
 import { PERSONALIZATION_ICONS } from '../../constants/icons.constants'
 import Button from './Button'
 import Loader from './Loader'
+import StoryActions from './StoryActions'
+import StoryCanvas from './StoryCanvas'
 import StoryNavigation from './StoryNavigation'
 import StoryPollLayer from './StoryPoll'
 import StoryPrice from './StoryPrice'
@@ -11,8 +13,12 @@ import StoryTextBlock from './StoryTextBlock'
 import StoryUsedProducts from './StoryUsedProducts'
 import { storyIconRenderer } from './storyIcons'
 import { copyToClipboard, storyVideoComponent } from './storyNative'
+import { useStoryFontFamily } from './storyFonts'
+import { storyAnimationStyle, storyButtonBorder, storyElementAnimation, storyOverlayColor } from './storyAppearance'
+import { useReduceMotion } from '../../lib/reduceMotion'
 import { fetchGifLoopMs } from './storyGif'
 import { slidePolls, storyPollTop } from './storyPollSupport'
+import { storySlideLayout } from './storyLayout'
 import {
   hasText,
   isMediaSlide,
@@ -61,6 +67,9 @@ import {
  *   его по тапу (C12); кнопки `button` — Button LG Primary внизу стопкой.
  * Внизу — «Used products» (элемент `products`) и кнопка звука у видео (C7), на любом слайде.
  * В шапке слева от крестика — «Поделиться», если у слайда есть ссылка (`onShare` просмотрщика).
+ * Кнопки плеера v3 (`actions`: «Нравится», «Не нравится», «Сохранить», DEV-4937) — столбиком справа над
+ * кнопками слайда (у товарного — над ценой); нажатое состояние — `actionState` (кампания), нажатие —
+ * `onAction(action)`.
  * Опросы (элемент `poll`, API v3) — карточками StoryPoll поверх слайда, если просмотрщику дали
  * транспорт опросов: на `y_offset` % всей высоты слайда, низом не ниже 16 над нижним рядом (звук,
  * «товары»); шапка (прогресс, крестик, «Поделиться») — слоем над карточками, её пустые места касание
@@ -70,6 +79,17 @@ import {
  * (R2), схема токенов тогда — та, чей текст контрастнее с цветом по WCAG; текст-блоки по R4; элемент `header` — строка над телом
  * слайда: иконка, заголовок и подзаголовок токенами кита, нажатие — `onHeaderPress` (R1); кнопка звука
  * — когда видео загрузилось и звук у него есть или плеер не знает, есть ли (R9, `storySoundButtonShown`).
+ *
+ * Оформление v3 (DEV-4948, `stories-appearance` JS SDK): слой затемнения `overlay` на весь кадр — над
+ * фоном, под элементами и кнопками, касания пропускает; анимация появления `text_block`, `button` и
+ * `poll` по часам слайда `elapsed` (мс; стоят на паузе слайда и до загрузки фона, новый показ — с нуля),
+ * при «уменьшить движение» элементы сразу на месте; скругление и рамка кнопки (`border_*`).
+ *
+ * Свободная раскладка v3 (`layout: 2`, DEV-4949): элементы с рамкой `frame` — на холсте 9:16 (StoryCanvas)
+ * над затемнением, в порядке слоёв, под шапкой, кнопками плеера и элементами без рамки; фон, затемнение
+ * и подложка — на весь кадр. Элементы без рамки и незнакомых типов рисуются, как в вертикальной раскладке.
+ * Кнопка товаров с рамкой — пилюля на холсте, шторка с каруселью — внизу, как раньше. Виджеты (`widget`,
+ * DEV-4962) — только на холсте и только с `widgetSend` просмотра.
  *
  * Медиа (C4, C5): картинка готова, когда декодирована; видео — когда пошли кадры. Видео идёт без
  * повтора, о позиции, подгрузке и конце сообщает просмотрщику. Пока медиа грузится — лоадер кита;
@@ -95,6 +115,8 @@ function SlideFrame({
   count,
   current,
   progress,
+  skipped,
+  elapsed,
   playing,
   muted,
   onToggleMute,
@@ -105,6 +127,7 @@ function SlideFrame({
   onBuffering,
   onVideoProgress,
   onVideoEnd,
+  onVideoData,
   onRetry,
   sheetOpen,
   onSheetToggle,
@@ -125,25 +148,55 @@ function SlideFrame({
   pollStorage,
   onPollHold,
   onPollFocus,
+  actions,
+  actionState,
+  actionColor,
+  actionActiveColor,
+  onAction,
+  widgetSend,
+  onWidgetAnswer,
 }) {
   const theme = usePersonalizationTheme()
   const { colors } = theme
   const icon = storyIconRenderer(renderIcon)
   const [height, setHeight] = useState(0)
+  const [width, setWidth] = useState(0)
+  // Свободная раскладка (DEV-4949, только v3): элементы с рамкой — на холсте, остальные (`flow`) — как раньше.
+  const layout = useMemo(() => (v3 ? storySlideLayout(slide) : { canvas: false, layers: [], flow: slide }), [slide, v3])
+  const flow = layout.flow
+  const canvasProducts = layout.layers.find((layer) => layer.element.type === 'products' && Array.isArray(layer.element.products) && layer.element.products.length)
+  // Карточки опросов держат слайд из двух мест (слой опросов без рамки и холст) — пауза, пока держит хоть одно.
+  const pollHolds = useRef(new Set())
+  const pollFocuses = useRef(new Set())
+  const pollCallbacks = useRef({ onPollHold, onPollFocus })
+  pollCallbacks.current = { onPollHold, onPollFocus }
+  const pollReport = useCallback((set, key, on, name) => {
+    const before = set.size > 0
+    if (on) set.add(key)
+    else set.delete(key)
+    const after = set.size > 0
+    if (before !== after && pollCallbacks.current[name]) pollCallbacks.current[name](after)
+  }, [])
   // Высота шапки (прогресс, крестик) — по замеру её слоя; верх нижнего ряда (звук, «товары») — от
   // верха слайда: по нему низ карточки опроса.
   const [navigationHeight, setNavigationHeight] = useState(NAVIGATION_HEIGHT)
   const [bottomTop, setBottomTop] = useState(null)
   const productElement = slideProductElement(slide)
   const product = slideProduct(slide)
-  const buttons = slideButtons(slide)
-  const productsElement = slideProductsElement(slide)
+  const buttons = slideButtons(flow)
+  const productsElement = slideProductsElement(flow)
+  // Шторка товаров: элемент без рамки — как раньше; с рамкой (пилюля на холсте) — только открытая.
+  const sheetProducts = productsElement || (sheetOpen && canvasProducts ? canvasProducts.element : null)
   const Video = storyVideoComponent()
   const video = isVideoSlide(slide, v3) && !!Video
   // Есть ли у видео звук (R9, сторис v3): `undefined` — видео ещё не загрузилось, `null` — плеер не
   // знает (кнопка есть), `false` — звука точно нет (кнопки нет).
   const [audio, setAudio] = useState(undefined)
   const header = v3 ? slideHeaderElement(slide) : null
+  // Оформление v3 (DEV-4948): затемнение и анимации появления; «уменьшить движение» — без анимаций.
+  const reduceMotion = useReduceMotion()
+  const clock = v3 && !reduceMotion ? elapsed : null
+  const overlay = v3 ? storyOverlayColor(slide.overlay) : null
 
   const sound = video && storySoundButtonShown(audio, v3) ? (
     <Pressable
@@ -159,15 +212,15 @@ function SlideFrame({
   ) : null
 
   let bottomRow = null
-  if (productsElement) {
-    const items = productsElement.products
+  if (sheetProducts) {
+    const items = sheetProducts.products
     bottomRow = (
       <StoryUsedProducts
         products={items.map(storyCardProduct)}
         expanded={sheetOpen}
         onToggle={onSheetToggle}
-        showText={productsElement.labels?.show_carousel || productsElement.labels?.showCarousel || texts.showProductsText}
-        hideText={productsElement.labels?.hide_carousel || productsElement.labels?.hideCarousel || texts.hideProductsText}
+        showText={sheetProducts.labels?.show_carousel || sheetProducts.labels?.showCarousel || texts.showProductsText}
+        hideText={sheetProducts.labels?.hide_carousel || sheetProducts.labels?.hideCarousel || texts.hideProductsText}
         leading={sound}
         onProductPress={(card) => {
           const index = items.findIndex((item, i) => storyCardProduct(item, i).id === card.id)
@@ -194,8 +247,8 @@ function SlideFrame({
 
   // Область текст-блоков: от верха тела слайда до кнопок; у медиа — распорка над кнопками,
   // у товарного — до блока цены и кнопок. Опросы (только с транспортом) кладутся по своему правилу.
-  const polls = useMemo(() => (pollTransport ? slidePolls(slide) : []), [slide, pollTransport])
-  const blocks = useMemo(() => slideTextBlocks(slide, v3), [slide, v3])
+  const polls = useMemo(() => (pollTransport ? slidePolls(flow) : []), [flow, pollTransport])
+  const blocks = useMemo(() => slideTextBlocks(flow, v3), [flow, v3])
   const [free, setFree] = useState(null)
   const measureFree = blocks.length
     ? (event) => {
@@ -207,14 +260,35 @@ function SlideFrame({
   const textBlocks =
     height && region
       ? blocks.map((block, index) => (
-          <TextBlockSlot key={index} block={block} slideHeight={height} region={region} onCopy={copyPromo} />
+          <TextBlockSlot key={index} block={block} slideHeight={height} region={region} onCopy={copyPromo} elapsed={clock} />
         ))
       : null
 
   const buttonsColumn = (list) =>
     list.map((button, index) => (
-      <Button key={index} label={button.title} size="lg" onPress={() => onButtonPress(button)} style={styles.wide} />
+      <Appear key={index} element={button} elapsed={clock} style={styles.wide}>
+        <Button
+          label={button.title}
+          size="lg"
+          onPress={() => onButtonPress(button)}
+          style={[styles.wide, v3 ? storyButtonBorder(button) : null]}
+        />
+      </Appear>
     ))
+
+  // Кнопки плеера v3 (DEV-4937): над кнопками слайда, справа; область текст-блоков кончается над ними.
+  const actionBar =
+    actions && actions.length ? (
+      <StoryActions
+        actions={actions}
+        story={actionState}
+        color={actionColor}
+        activeColor={actionActiveColor}
+        labels={{ like: texts.likeLabel, dislike: texts.dislikeLabel, save: texts.saveLabel }}
+        onPress={onAction}
+        renderIcon={renderIcon}
+      />
+    ) : null
 
   let body
   if (product) {
@@ -231,6 +305,7 @@ function SlideFrame({
           pointerEvents="box-none"
           onLayout={measureFree ? (event) => measureFree({ nativeEvent: { layout: { y: 0, height: event.nativeEvent.layout.y } } }) : undefined}
         >
+          {actionBar}
           <StoryPrice
             type={view.type}
             price={view.price}
@@ -262,6 +337,7 @@ function SlideFrame({
     body = (
       <>
         <View style={styles.spacer} pointerEvents="none" onLayout={measureFree} />
+        {actionBar}
         {buttonsColumn(buttons)}
       </>
     )
@@ -275,7 +351,10 @@ function SlideFrame({
   return (
     <View
       style={[styles.frame, { backgroundColor: letterbox || colors.backgroundCard }]}
-      onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
+      onLayout={(event) => {
+        setHeight(event.nativeEvent.layout.height)
+        setWidth(event.nativeEvent.layout.width)
+      }}
       pointerEvents="box-none"
     >
       <Backdrop
@@ -292,12 +371,37 @@ function SlideFrame({
         onBuffering={onBuffering}
         onProgress={onVideoProgress}
         onEnd={onVideoEnd}
+        onData={onVideoData}
       />
+      {overlay ? <View style={[StyleSheet.absoluteFill, { backgroundColor: overlay }]} pointerEvents="none" /> : null}
       <Scrim strength={storySlideScrim(slide, v3)} />
       {textBlocks ? (
         <View style={StyleSheet.absoluteFill} pointerEvents={touches}>
           {textBlocks}
         </View>
+      ) : null}
+      {layout.canvas && layout.layers.length ? (
+        <StoryCanvas
+          layers={layout.layers}
+          width={width}
+          height={height}
+          touches={touches}
+          elapsed={clock}
+          storyId={storyId}
+          slideId={slide.id}
+          texts={texts}
+          renderIcon={renderIcon}
+          sheetOpen={sheetOpen}
+          onSheetToggle={onSheetToggle}
+          onButtonPress={onButtonPress}
+          onCopy={copyPromo}
+          pollTransport={pollTransport}
+          pollStorage={pollStorage}
+          widgetSend={widgetSend}
+          onWidgetAnswer={onWidgetAnswer}
+          onHold={(on) => pollReport(pollHolds.current, 'canvas', on, 'onPollHold')}
+          onFocus={(on) => pollReport(pollFocuses.current, 'canvas', on, 'onPollFocus')}
+        />
       ) : null}
       <View
         style={[styles.safe, { paddingTop: insets.top || 0, paddingBottom: insets.bottom || 0 }]}
@@ -331,8 +435,9 @@ function SlideFrame({
         slideHeight={height}
         insets={insets}
         bottom={bottomRow && bottomTop !== null ? bottomTop : null}
-        onHold={onPollHold}
-        onFocus={onPollFocus}
+        onHold={(on) => pollReport(pollHolds.current, 'layer', on, 'onPollHold')}
+        onFocus={(on) => pollReport(pollFocuses.current, 'layer', on, 'onPollFocus')}
+        elapsed={clock}
         pointerEvents={touches}
       />
       {/* Шапка поверх карточек опросов (P8): карточка может зайти под неё, а прогресс, крестик и
@@ -349,6 +454,7 @@ function SlideFrame({
           count={count}
           current={current}
           progress={progress}
+          skipped={skipped}
           onClose={onClose}
           closeLabel={texts.closeLabel}
           onShare={onShare}
@@ -376,10 +482,14 @@ function SlideFrame({
  * (C12) он нажимается: код уходит в буфер обмена, сверху тост, просмотрщику — клик; без промокода
  * касания проходят сквозь него к слайду.
  */
-function TextBlockSlot({ block, slideHeight, region, onCopy }) {
+function TextBlockSlot({ block, slideHeight, region, onCopy, elapsed }) {
   const [size, setSize] = useState(0)
   const top = storyPollTop(block.yOffset, slideHeight, region, size)
   const measure = (event) => setSize(event.nativeEvent.layout.height)
+  // Шрифт проекта (DEV-4947): по имени, а нет его в приложении — системный шрифт `font_type`.
+  const font = useStoryFontFamily(block.fontFamily, block.fontType)
+  // Анимация появления (DEV-4948): сдвиг и прозрачность у всего блока; высота меряется без неё.
+  const appear = useMemo(() => storyAnimationStyle(storyElementAnimation(block.element), elapsed), [block.element, elapsed])
   const content = (
     <StoryTextBlock
       text={block.text}
@@ -391,27 +501,43 @@ function TextBlockSlot({ block, slideHeight, region, onCopy }) {
       align={block.align}
       bold={block.bold}
       italic={block.italic}
-      fontFamily={fontForType(block.fontType)}
+      fontFamily={font.fontFamily}
+      // Жирное начертание шрифта проекта — 700: на Android `_bold` из assets берётся только с 700.
+      boldWeight={block.fontFamily && font.fontFamily === block.fontFamily ? '700' : undefined}
     />
   )
-  if (!block.promocode) {
-    return (
-      <View pointerEvents="none" style={[styles.textBlock, { top }]} onLayout={measure}>
-        {content}
-      </View>
-    )
-  }
   return (
-    <Pressable
-      style={[styles.textBlock, { top }]}
-      onLayout={measure}
-      onPress={() => onCopy(block.promocode, block.element)}
-      accessibilityRole="button"
-      accessibilityLabel={block.text}
-    >
-      {content}
-    </Pressable>
+    <>
+      {font.probe}
+      <Animated.View
+        pointerEvents={block.promocode ? 'box-none' : 'none'}
+        style={[styles.textBlock, { top }, appear]}
+        onLayout={measure}
+      >
+        {block.promocode ? (
+          <Pressable
+            onPress={() => onCopy(block.promocode, block.element)}
+            accessibilityRole="button"
+            accessibilityLabel={block.text}
+          >
+            {content}
+          </Pressable>
+        ) : (
+          content
+        )}
+      </Animated.View>
+    </>
   )
+}
+
+/**
+ * Элемент с анимацией появления (DEV-4948) — в Animated.View со стилем `style`; без анимации (или без
+ * часов: старая лента, «уменьшить движение») — как есть, без обёртки.
+ */
+function Appear({ element, elapsed, style, children }) {
+  const appear = useMemo(() => storyAnimationStyle(storyElementAnimation(element), elapsed), [element, elapsed])
+  if (!appear) return children
+  return <Animated.View style={[style, appear]}>{children}</Animated.View>
 }
 
 /**
@@ -480,12 +606,16 @@ function ProductHeader({ product, theme }) {
  * (`onReady(durationMs?)` с длиной ролика, если она известна — C4). Не загрузилось — `onFailed`.
  * Нечего грузить — просмотрщик уже считает слайд готовым.
  *
+ * Данные видео (`onData`, DEV-4951): метаданные (`onLoad`) и рост загруженного (`playableDuration`).
+ *
  * Звук (C7): без звука видео не берёт аудиофокус (Android) и смешивается с чужим звуком, не
  * включаясь в беззвучном режиме (iOS); со звуком — фокус и обычное воспроизведение. Сессию после
  * закрытия возвращает сам react-native-video.
  */
-function Backdrop({ slide, v3, onAudio, epoch, video: Video, playing, muted, onReady, onAnimationLoop, onFailed, onBuffering, onProgress, onEnd }) {
+function Backdrop({ slide, v3, onAudio, epoch, video: Video, playing, muted, onReady, onAnimationLoop, onFailed, onBuffering, onProgress, onEnd, onData }) {
   const [shown, setShown] = useState(false)
+  // Данные видео (DEV-4951): метаданные и рост загруженного — для наблюдения за стартом у просмотрщика.
+  const playable = useRef(0)
   const reported = useRef(false)
   const duration = useRef(null)
   const player = useRef(null)
@@ -565,6 +695,7 @@ function Backdrop({ slide, v3, onAudio, epoch, video: Video, playing, muted, onR
           ignoreSilentSwitch={muted ? 'obey' : 'ignore'}
           progressUpdateInterval={100}
           onLoad={(data) => {
+            onData && onData()
             // Звук (R9): по дорожкам плеера; пустой список на iOS — неизвестно, кнопка остаётся.
             if (onAudio) onAudio(storyVideoHasAudio(data?.audioTracks, Platform.OS))
             const seconds = Number(data?.duration)
@@ -576,6 +707,11 @@ function Backdrop({ slide, v3, onAudio, epoch, video: Video, playing, muted, onR
             ready()
           }}
           onProgress={(data) => {
+            const loaded = Number(data?.playableDuration)
+            if (Number.isFinite(loaded) && loaded > playable.current) {
+              playable.current = loaded
+              onData && onData()
+            }
             const seconds = Number(data?.currentTime)
             if (!Number.isFinite(seconds)) return
             if (seconds > 0 && !reported.current) {
@@ -634,14 +770,6 @@ function Scrim({ strength }) {
       <Image source={source} resizeMode="stretch" style={[styles.scrimBottom, { opacity: strength }]} />
     </View>
   )
-}
-
-/** Шрифт по `font_type` сервера; неизвестный — шрифт темы. */
-function fontForType(type) {
-  const value = String(type || '').toLowerCase()
-  if (value === 'serif') return Platform.select({ ios: 'Georgia', default: 'serif' })
-  if (value === 'monospaced' || value === 'monospace') return Platform.select({ ios: 'Courier', default: 'monospace' })
-  return undefined
 }
 
 /** Высота шапки до замера: полоски 2 + шаг 12 + строка крестика 32. */

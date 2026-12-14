@@ -128,6 +128,104 @@ export type PushEvent = 'delivered' | 'opened' | 'clicked' | 'closed'
 /** The same as the type `PushEvent`. */
 export type PushEventValue = PushEvent
 
+// --- Events for an external analytics (DEV-4950) ---------------------------------------------------
+
+/** Source of an SDK event: stories, popups v3, games. */
+export type SdkEventSource = 'stories' | 'popup' | 'game'
+
+/**
+ * An event of stories, popups v3 or games, the same on every platform (the JS SDK `r46('on', …)` too).
+ *
+ * Stories (`source: 'stories'`): `campaign_open`, `link_open` (`url`), `slide_view`, `slide_time`
+ * (`duration` — ms, `progress` — percent 0–100), `campaign_complete`, `close`, `click` (`url`,
+ * `product_id`), `like`, `dislike`, `unlike`, `favorite`, `unfavorite`, `share`, `shared_open`,
+ * `widget_answer` — polls: `widget_type` — `mini_poll` | `nps` | `csat` | `ces`, `widget_code`, `option_ids` /
+ * `text` / `rate` / `comment`; slide widgets (`widget` element): `widget_type` (`vote`, …), `widget_id`,
+ * `option_ids`, `value`, `text`, `score`. `text` and `comment` are free input of the visitor and may hold
+ * personal data.
+ *
+ * Popups (`source: 'popup'`): `show`, `click`, `close`, `submit`, `subscribe` (`channel`), `prize`.
+ *
+ * Games (`source: 'game'`): `game_open`, `game_start`, `game_finish`, `game_close` — `SdkGameEvent`.
+ */
+export interface SdkEvent {
+  readonly source: SdkEventSource
+  readonly type: string
+  /** Code of the stories block; `null` for popups and games. */
+  readonly block_id: string | null
+  /** Campaign of stories, the popup id (a number) or the game code. */
+  readonly campaign_id: number | string | null
+  /** Slide of the campaign; `null` for popups and games. */
+  readonly slide_id: number | string | null
+  /** Without empty values. Frozen, arrays too. */
+  readonly params: Readonly<Record<string, unknown>>
+}
+
+export type SdkEventListener = (event: SdkEvent) => void
+
+/** Types of the game events: opened, the game started, the game finished, closed. */
+export type SdkGameEventType = 'game_open' | 'game_start' | 'game_finish' | 'game_close'
+
+/** Where the game was opened: a button of a stories slide, a button of a popup, `Games.open` of the app. */
+export type SdkGameSource = 'story' | 'popup' | 'sdk'
+
+/**
+ * `params` of a game event. Empty values are dropped, so a field the game did not send is absent; the
+ * fields of `game_start` and `game_finish` are the game's own, as it sends them.
+ */
+export type SdkGameEventParams = {
+  readonly source: SdkGameSource
+  /** The story or the popup with the button, `sourceId` of `Games.open`. */
+  readonly source_id?: string | number
+  /** `game_start`, `game_finish`: the game's session. */
+  readonly session_id?: string
+  /** `game_finish`: whether the visitor won. */
+  readonly won?: boolean
+  /** `game_finish`: what fell out (a sector of the wheel and the like). */
+  readonly outcome?: Readonly<{ id?: string | number; name?: string; type?: string; [key: string]: unknown }>
+  /** `game_finish`: the prize value, as the game sends it. */
+  readonly value?: unknown
+  /** `game_finish`: the score. */
+  readonly score?: number
+}
+
+/** An event of a game: `campaign_id` — the game code, `block_id` and `slide_id` — `null`. */
+export interface SdkGameEvent extends SdkEvent {
+  readonly source: 'game'
+  readonly type: SdkGameEventType
+  readonly block_id: null
+  readonly campaign_id: string
+  readonly slide_id: null
+  readonly params: SdkGameEventParams
+}
+
+export type SdkGameEventListener = (event: SdkGameEvent) => void
+
+/**
+ * Listener of SDK events for an external analytics (e.g. AppMetrica). Works before the SDK is
+ * initialized; events come while the stories player, popups or a game are shown. The listener gets a frozen
+ * copy of the event, in the JS thread; an error it throws is logged and does not reach the SDK.
+ *
+ * ```js
+ * const off = SdkEvents.on('stories', (event) => AppMetrica.reportEvent(event.type, event))
+ * off()
+ * ```
+ */
+export const SdkEvents: {
+  /**
+   * Subscribes `callback` to the events of `source` (`'*'` — of every source). The same callback on
+   * the same source gets an event once. Returns the unsubscribe function of this subscription only:
+   * another subscription with the same callback keeps getting events.
+   */
+  on(source: 'game', callback: SdkGameEventListener): () => void
+  on(source: SdkEventSource | '*', callback: SdkEventListener): () => void
+  /** Unsubscribes `callback` from `source` (all its subscriptions); without `callback` — every listener of `source`. */
+  off(source: 'game', callback?: SdkGameEventListener): void
+  off(source: SdkEventSource | '*', callback?: SdkEventListener): void
+}
+
+export const SDK_EVENT_SOURCES: readonly SdkEventSource[]
+
 /**
  * The facade's error: a mistake of the app's code when it looks an instance up, thrown at once by
  * `PersonaClick.instance` — `unknownShop` (no such shop is registered) or `ambiguousShop` (no `shopId` while

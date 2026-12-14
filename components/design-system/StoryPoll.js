@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AccessibilityInfo,
   Animated,
@@ -18,6 +18,7 @@ import { PERSONALIZATION_SPACING } from '../../constants/spacing.constants'
 import { PERSONALIZATION_TYPOGRAPHY } from '../../constants/typography.constants'
 import { fontFor, usePersonalizationTheme } from '../../theme/personalization-theme'
 import { STORY_TAP_SLOP } from './storyViewerState'
+import { storyAnimationStyle, storyElementAnimation } from './storyAppearance'
 import {
   STORY_POLL_COMMENT_LIMIT,
   STORY_POLL_FIT_MARGIN,
@@ -29,6 +30,7 @@ import {
   storyPollScaleRange,
   storyPollTextOn,
 } from './storyPollSupport'
+import { STORY_CANVAS_HEIGHT } from './storyLayout'
 
 /**
  * StoryPoll — карточки опросов слайда сторис V2 (элемент `poll`, API v3). Внутренняя часть
@@ -122,6 +124,7 @@ export default function StoryPollLayer({
   bottom = null,
   onHold,
   onFocus,
+  elapsed = null,
   pointerEvents = 'box-none',
 }) {
   const holds = useRef(new Set())
@@ -155,6 +158,7 @@ export default function StoryPollLayer({
             bottom={bottom}
             onHold={(on) => report(holds.current, key, on, 'onHold')}
             onFocus={(on) => report(focuses.current, key, on, 'onFocus')}
+            elapsed={elapsed}
           />
         )
       })}
@@ -164,8 +168,32 @@ export default function StoryPollLayer({
 
 const EMPTY_INSETS = Object.freeze({ top: 0, bottom: 0 })
 
-/** Одна карточка: контроллер, положение, касания и клавиатура. */
-function StoryPollCard({ poll, storyId, slideId, transport, storage, texts, slideHeight, insets, bottom, onHold, onFocus }) {
+/**
+ * Одна карточка: контроллер, положение, касания и клавиатура.
+ *
+ * На холсте свободной раскладки (DEV-4949) — `frame` (% холста) и `scale` холста: карточка шириной
+ * `w` от `x`, без ограничения 420, верх — `frame.y`; не влезает — поднимается в координатах холста
+ * (над его низом на 16), безопасной зоны и нижнего ряда у холста нет.
+ */
+export function StoryPollCard({
+  poll,
+  storyId,
+  slideId,
+  transport,
+  storage,
+  texts,
+  slideHeight: slideHeightProp,
+  insets: insetsProp,
+  bottom: bottomProp,
+  onHold,
+  onFocus,
+  elapsed,
+  frame = null,
+  scale = 1,
+}) {
+  const slideHeight = frame ? STORY_CANVAS_HEIGHT : slideHeightProp
+  const insets = frame ? EMPTY_INSETS : insetsProp || EMPTY_INSETS
+  const bottom = frame ? null : bottomProp
   const theme = usePersonalizationTheme()
   const fonts = { regular: fontFor(theme, '400'), bold: fontFor(theme, '600') }
   const callbacks = useRef({ onHold, onFocus })
@@ -190,7 +218,7 @@ function StoryPollCard({ poll, storyId, slideId, transport, storage, texts, slid
   const card = useRef(null)
   const topLimit = insets.top || 0
   // Поле есть у текста и у шкалы (комментарий к вопросу полосы).
-  const lift = useKeyboardLift(card, focused, topLimit, poll.kind === 'text' || poll.kind === 'scale', input)
+  const lift = useKeyboardLift(card, focused, topLimit, poll.kind === 'text' || poll.kind === 'scale', input, frame ? scale : 1)
   const setFocused = useCallback(
     (on) => {
       if (focused.current === on) return
@@ -242,7 +270,7 @@ function StoryPollCard({ poll, storyId, slideId, transport, storage, texts, slid
   const [height, setHeight] = useState(0)
   const lower = storyPollLowerEdge(slideHeight, insets, bottom)
   const space = Math.max(0, lower - topLimit - STORY_POLL_FIT_MARGIN)
-  const top = storyPollFittedTop(poll.yOffset, slideHeight, height, insets, STORY_POLL_FIT_MARGIN, bottom)
+  const top = storyPollFittedTop(frame ? frame.y : poll.yOffset, slideHeight, height, insets, STORY_POLL_FIT_MARGIN, bottom)
   const [contentHeight, setContentHeight] = useState(0)
   const scrolls = contentHeight > space + 0.5
 
@@ -273,11 +301,18 @@ function StoryPollCard({ poll, storyId, slideId, transport, storage, texts, slid
     onBlur: () => setFocused(false),
   })
 
+  // Анимация появления (DEV-4948, ключи элемента `poll`) — поверх подъёма над клавиатурой.
+  const appear = useMemo(() => storyAnimationStyle(storyElementAnimation(poll.element), elapsed), [poll, elapsed])
+  const transform = [{ translateY: lift.value }, ...((appear && appear.transform) || [])]
+
   return (
-    <Animated.View style={[styles.slot, { top, transform: [{ translateY: lift.value }] }]} pointerEvents="box-none">
+    <Animated.View
+      style={[frame ? storyCanvasSlot(frame) : styles.slot, { top, transform }, appear ? { opacity: appear.opacity } : null]}
+      pointerEvents="box-none"
+    >
       <View
         ref={card}
-        style={[styles.card, { maxHeight: space, opacity: view.sending ? STORY_POLL_STYLE.sendingOpacity : 1 }]}
+        style={[styles.card, frame ? null : styles.cardLimit, { maxHeight: space, opacity: view.sending ? STORY_POLL_STYLE.sendingOpacity : 1 }]}
         onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
         accessibilityState={{ busy: view.sending }}
         {...touches}
@@ -309,16 +344,24 @@ function StoryPollCard({ poll, storyId, slideId, transport, storage, texts, slid
 }
 
 /**
+ * Место карточки на холсте свободной раскладки: слева `x` %, шириной `w` % холста (верх ставит карточка).
+ */
+export const storyCanvasSlot = (frame) => ({ position: 'absolute', left: `${frame.x}%`, width: `${frame.w}%` })
+
+/**
  * Подъём карточки над клавиатурой: только у карточки с полем в фокусе — так, чтобы её низ (поле и
  * кнопка) был выше клавиатуры на 16, но не выше `topLimit`. Слайд при этом не двигается. На
  * Android «назад» прячет клавиатуру, а фокус оставляет — тогда фокус снимается (иначе слайд стоит).
+ * `scale` — масштаб холста свободной раскладки: окно меряется в точках экрана, сдвиг — в точках холста.
  */
-function useKeyboardLift(card, focused, topLimit, enabled, input) {
+function useKeyboardLift(card, focused, topLimit, enabled, input, scale = 1) {
   const value = useRef(new Animated.Value(0)).current
   const offset = useRef(0)
   const keyboard = useRef(null)
   const limit = useRef(topLimit)
   limit.current = topLimit
+  const scaleRef = useRef(scale)
+  scaleRef.current = scale
   const animate = useCallback(
     (to) => {
       if (offset.current === to) return
@@ -332,10 +375,11 @@ function useKeyboardLift(card, focused, topLimit, enabled, input) {
     if (!frame || !focused.current || !card.current) return
     card.current.measureInWindow((x, y, width, height) => {
       if (!(height > 0)) return
-      const top = y - offset.current
+      const k = scaleRef.current > 0 ? scaleRef.current : 1
+      const top = y - offset.current * k
       const need = Math.max(0, top + height + STORY_POLL_STYLE.keyboardGap - frame.screenY)
       const room = Math.max(0, top - limit.current)
-      animate(-Math.min(need, room))
+      animate(-Math.min(need, room) / k)
     })
   }, [animate, card, focused])
   const reset = useCallback(() => animate(0), [animate])
@@ -487,7 +531,7 @@ function renderPollBody(poll, view, controller, { fonts, input, onFocus, onBlur 
 }
 
 /** Квадрат буквы варианта: A, B, C…; у выбранного — заливка цветом выбора и белая галочка. */
-function OptionLetter({ index, selected, fonts }) {
+export function OptionLetter({ index, selected, fonts }) {
   return (
     <View style={[styles.letter, selected && styles.letterSelected]}>
       {selected ? <CheckMark color={ON_ACCENT} /> : <Text style={[styles.letterText, { fontFamily: fonts.bold }]}>{storyPollOptionLetter(index)}</Text>}
@@ -572,7 +616,7 @@ AccessibilityInfo.isReduceMotionEnabled?.()
  * Вариант с ответом: мой ответ — граница цвета выбора на обычной подложке и полоса доли цветом выбора,
  * полоса растёт от нуля, справа процент (если есть `results`).
  */
-function AnsweredOption({ index, label, selected, percent, fonts }) {
+export function AnsweredOption({ index, label, selected, percent, fonts }) {
   const shown = percent !== null && percent !== undefined
   const width = useRef(new Animated.Value(0)).current
   useEffect(() => {
@@ -703,17 +747,18 @@ const T = PERSONALIZATION_TYPOGRAPHY
 const SPACE = PERSONALIZATION_SPACING
 const RADIUS = PERSONALIZATION_RADIUS
 
-const styles = StyleSheet.create({
+/** Стили карточки — общие с карточкой виджета (StoryWidget). */
+export const storyPollStyles = StyleSheet.create({
   slot: { position: 'absolute', left: S.sideMargin, right: S.sideMargin, alignItems: 'center' },
   card: {
     width: '100%',
-    maxWidth: S.maxWidth,
     overflow: 'hidden',
     backgroundColor: S.card,
     borderWidth: S.cardBorderWidth,
     borderColor: S.cardBorder,
     borderRadius: RADIUS.xl6,
   },
+  cardLimit: { maxWidth: S.maxWidth },
   scroll: { flexGrow: 0 },
   content: { padding: SPACE.xl2 },
   question: {
@@ -873,3 +918,5 @@ const styles = StyleSheet.create({
     textAlign: 'left',
   },
 })
+
+const styles = storyPollStyles

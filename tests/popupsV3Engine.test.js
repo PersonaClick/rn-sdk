@@ -31,7 +31,7 @@ const scenario = (name) => {
 
 /** Движок с подменными сетью, хранилищем, показом и часами. */
 function harness({ popups = [], flag = true, sid = 'SID1', store = createMemoryShowStore(), promo = null } = {}) {
-  const state = { popups, flag, sid, promo, listReply: null, productHandler: null, linkHandler: null }
+  const state = { popups, flag, sid, promo, listReply: null, productHandler: null, linkHandler: null, games: null, game: false }
   const shown = []
   const events = []
   const links = []
@@ -62,7 +62,7 @@ function harness({ popups = [], flag = true, sid = 'SID1', store = createMemoryS
     }),
   }
   const fetchPromoCode = jest.fn(async () => state.promo)
-  const engine = createPopupsV3Engine({
+  const deps = {
     owner: 'shop',
     sdk: {},
     api,
@@ -78,11 +78,19 @@ function harness({ popups = [], flag = true, sid = 'SID1', store = createMemoryS
       return state.linkHandler ? state.linkHandler(url) : false
     },
     openProduct: (product) => (state.productHandler ? state.productHandler(product) : false),
+    openGame: (code, options) => {
+      if (!state.games) return false
+      state.games.push([code, options])
+      return true
+    },
+    // Игра SDK держит экран (presenter: открывается, открыта, её модалка уходит).
+    gameOnScreen: () => state.game,
     texts: popupTexts('ru'),
-  })
+  }
+  const engine = createPopupsV3Engine(deps)
   const closeAll = () => Array.from(open.values()).forEach((entry) => entry.close())
   const close = (id) => open.get(`shop:${id}`).close()
-  return { engine, api, shown, events, links, open, state, store, closeAll, close, fetchPromoCode }
+  return { engine, deps, api, shown, events, links, open, state, store, closeAll, close, fetchPromoCode }
 }
 
 /** Включает движок и ждёт загрузки списка. */
@@ -179,7 +187,7 @@ describe('Popups v3 engine — a product of the recommendations', () => {
     entry.openProduct({ ...product, deeplink: '  ' })
     entry.openProduct({ ...product, deeplink: null, url: 'javascript:alert(1)' })
     await tick()
-    expect(h.links).toEqual(['shop://product/42', 'https://shop.test/42'])
+    expect(h.links).toEqual(['shop://product/42?recommended_by=popup&recommended_code=512', 'https://shop.test/42?recommended_by=popup&recommended_code=512'])
     expect(h.events).toEqual([
       [512, 'show'],
       [512, 'click'],
@@ -204,7 +212,7 @@ describe('Popups v3 engine — a link of the popup', () => {
     entry.openLink('personaClick://game')
     await tick()
     // Хук зовётся, пока попап открыт; закрытие — сразу после его ответа.
-    expect(seen).toEqual([['personaClick://game', true]])
+    expect(seen).toEqual([['personaClick://game?recommended_by=popup&recommended_code=512', true]])
     expect(h.open.size).toBe(0)
     expect(h.events).toEqual([
       [512, 'show'],
@@ -233,12 +241,256 @@ describe('Popups v3 engine — a link of the popup', () => {
     await start(h)
     h.open.get('shop:512').openProduct({ id: '42', url: 'https://shop.test/42', deeplink: 'shop://product/42' })
     await tick()
-    expect(h.links).toEqual(['shop://product/42'])
+    expect(h.links).toEqual(['shop://product/42?recommended_by=popup&recommended_code=512'])
     expect(h.open.size).toBe(0)
     expect(h.events).toEqual([
       [512, 'show'],
       [512, 'click'],
     ])
+  })
+})
+
+describe('Popups v3 engine — the game button (DEV-4968)', () => {
+  test('the game opens with source=popup and the popup id; the popup closes with close once the game is on the screen', async () => {
+    const h = harness({ popups: [base[512]] })
+    h.state.games = []
+    await start(h)
+    const entry = h.open.get('shop:512')
+    const fallback = jest.fn()
+    entry.event('click')
+    entry.openGame('wheel', fallback)
+    await tick()
+    expect(h.state.games).toEqual([['wheel', { source: 'popup', sourceId: 512, onShown: expect.any(Function) }]])
+    // Пока игра открывается (ждёт did), попап на месте.
+    expect(h.open.has('shop:512')).toBe(true)
+    h.state.games[0][1].onShown(true)
+    expect(h.open.size).toBe(0)
+    expect(fallback).not.toHaveBeenCalled()
+    expect(h.events).toEqual([
+      [512, 'show'],
+      [512, 'click'],
+      [512, 'close'],
+    ])
+  })
+
+  test('the game did not come up: the fallback link once, the popup stays', async () => {
+    const h = harness({ popups: [base[512]] })
+    h.state.games = []
+    await start(h)
+    const entry = h.open.get('shop:512')
+    const fallback = jest.fn()
+    entry.openGame('wheel', fallback)
+    const { onShown } = h.state.games[0][1]
+    onShown(false)
+    onShown(true)
+    expect(fallback).toHaveBeenCalledTimes(1)
+    expect(h.open.has('shop:512')).toBe(true)
+    expect(h.events).toEqual([[512, 'show']])
+  })
+
+  test('games cannot open (no react-native-webview): the fallback link at once, the popup stays', async () => {
+    const h = harness({ popups: [base[512]] })
+    await start(h)
+    const entry = h.open.get('shop:512')
+    const fallback = jest.fn()
+    entry.openGame('wheel', fallback)
+    expect(fallback).toHaveBeenCalledTimes(1)
+    expect(h.open.has('shop:512')).toBe(true)
+    expect(h.events).toEqual([[512, 'show']])
+  })
+})
+
+describe('Popups v3 engine — close without show', () => {
+  test('a popup closed before the layer drew it (its countdown ended at once) sends no close', async () => {
+    const h = harness({ popups: [base[512]] })
+    // Показ без `onShown`: слой ещё не нарисовал попап.
+    h.open.clear()
+    const presenter = { canPresent: () => ({ ok: true }), present: (entry) => h.open.set(entry.id, entry) && true, dismiss: (id) => h.open.delete(id) }
+    const engine = createPopupsV3Engine({ ...h.deps, presenter })
+    engine.enabled = true
+    await tick()
+    h.open.get('shop:512').close()
+    await tick()
+    expect(h.events).toEqual([])
+    expect(h.open.size).toBe(0)
+  })
+})
+
+describe('Popups v3 engine — a game on the screen holds the popups', () => {
+  // 512 — модалка на `app_start`, 516 — ручной показ (`api.one`).
+  const closeGame = async (h) => {
+    h.state.game = false
+    h.engine.onGameClosed()
+    await tick()
+  }
+
+  test('a popup of a trigger waits for the game without show and frequency, then comes up', async () => {
+    const h = harness({ popups: [base[512]] })
+    h.state.game = true
+    await start(h)
+    expect(h.shown).toEqual([])
+    expect(h.events).toEqual([])
+    expect(h.store.dump()).toEqual({})
+    expect(h.engine.state().afterGame).toHaveLength(1)
+    await closeGame(h)
+    expect(h.shown).toEqual([512])
+    expect(h.events).toEqual([[512, 'show']])
+    expect(h.engine.state().afterGame).toEqual([])
+  })
+
+  test('the screen changed while the game was on the screen — the waiting popup is dropped', async () => {
+    const h = harness({ popups: [{ ...base[512], trigger_type: 'screen_open', target_screens: ['home'] }] })
+    await start(h)
+    h.state.game = true
+    h.engine.screenOpened('home')
+    await tick()
+    h.engine.screenOpened('cart')
+    await closeGame(h)
+    expect(h.shown).toEqual([])
+    expect(h.events).toEqual([])
+  })
+
+  test('the app in the background when the game goes — the waiting popup is dropped', async () => {
+    const h = harness({ popups: [base[512]] })
+    h.state.game = true
+    await start(h)
+    h.engine.onAppState('background')
+    await closeGame(h)
+    expect(h.shown).toEqual([])
+  })
+
+  test('a popup gone from the list while the game was on the screen is not shown', async () => {
+    const h = harness({ popups: [base[512]] })
+    h.state.game = true
+    await start(h)
+    h.state.popups = []
+    h.engine.testMode = true // новая лента
+    await tick()
+    await closeGame(h)
+    expect(h.shown).toEqual([])
+  })
+
+  test('a manual show waits for the game too: false now, shown once the game goes, frequency is not written', async () => {
+    const h = harness({ popups: [] })
+    h.state.game = true
+    await start(h)
+    let result
+    await h.engine.show(516).then((value) => (result = value))
+    expect(result).toBe(false)
+    expect(h.shown).toEqual([])
+    await closeGame(h)
+    expect(h.shown).toEqual([516])
+    expect(h.events).toEqual([[516, 'show']])
+  })
+
+  test('a game that comes up while the popup is prepared holds it too', async () => {
+    let release
+    const h = harness({ popups: [popupOf({ from: 519, design: 'element-promo-code.json' })] })
+    h.fetchPromoCode.mockImplementation(() => new Promise((resolve) => (release = resolve)))
+    await start(h)
+    expect(h.shown).toEqual([])
+    h.state.game = true
+    release('CODE')
+    await tick()
+    expect(h.shown).toEqual([])
+    expect(h.events).toEqual([])
+    await closeGame(h)
+    expect(h.shown).toEqual([519])
+    expect(h.open.get('shop:519').runtime).toEqual({ promo_code: 'CODE' })
+  })
+
+  test('the popups queued behind a modal before the game go on once it is gone', async () => {
+    const h = harness({ popups: [base[512], { ...base[512], id: 600 }] })
+    h.state.games = []
+    await start(h)
+    expect(h.shown).toEqual([512])
+    expect(h.engine.state().queue).toHaveLength(1)
+    // Кнопка «Игра» 512: игра на экране — попап закрывается, очередь ждёт игру.
+    h.open.get('shop:512').openGame('wheel', () => {})
+    h.state.game = true
+    h.state.games[0][1].onShown(true)
+    await tick()
+    expect(h.shown).toEqual([512])
+    await closeGame(h)
+    expect(h.shown).toEqual([512, 600])
+  })
+})
+
+describe('Popups v3 engine — a popup of a trigger after its preparation', () => {
+  const deferred = () => {
+    let resolve
+    const promise = new Promise((done) => (resolve = done))
+    return { promise, resolve }
+  }
+  // Попап с промокодом: показ ждёт его, пока ждёт — меняется обстановка.
+  const promoPopup = (extra = {}) => popupOf({ from: 519, design: 'element-promo-code.json', ...extra })
+
+  async function preparing(popup) {
+    const h = harness({ popups: [popup] })
+    const code = deferred()
+    h.fetchPromoCode.mockImplementation(() => code.promise)
+    return { h, code }
+  }
+
+  test('the screen changed meanwhile: not shown, no show', async () => {
+    const { h, code } = await preparing(promoPopup({ trigger_type: 'screen_open', target_screens: ['product'] }))
+    await start(h)
+    h.engine.screenOpened('product')
+    await tick()
+    expect(h.fetchPromoCode).toHaveBeenCalledTimes(1)
+    h.engine.screenOpened('home')
+    code.resolve('ABC')
+    await tick()
+    expect(h.shown).toEqual([])
+    expect(h.events).toEqual([])
+  })
+
+  test('a popup of every screen: the screen opened meanwhile is checked anew, the popup comes on it once', async () => {
+    const { h, code } = await preparing(promoPopup())
+    await start(h)
+    h.engine.screenOpened('home')
+    code.resolve('ABC')
+    await tick()
+    expect(h.shown).toEqual([519])
+    expect(h.events).toEqual([[519, 'show']])
+  })
+
+  test('the app went to the background meanwhile: not shown, its frequency is not spent', async () => {
+    const { h, code } = await preparing(promoPopup())
+    await start(h)
+    h.engine.onAppState('background')
+    code.resolve('ABC')
+    await tick()
+    expect(h.shown).toEqual([])
+    expect(h.events).toEqual([])
+    expect(h.store.dump()).toEqual({})
+  })
+
+  test('the new list has it no more, or the popups were switched off meanwhile: not shown', async () => {
+    const gone = await preparing(promoPopup())
+    await start(gone.h)
+    gone.h.state.popups = []
+    gone.h.engine.testMode = true
+    await tick()
+    gone.code.resolve('ABC')
+    await tick()
+    expect(gone.h.shown).toEqual([])
+
+    const stopped = await preparing(promoPopup())
+    await start(stopped.h)
+    stopped.h.engine.enabled = false
+    stopped.code.resolve('ABC')
+    await tick()
+    expect(stopped.h.shown).toEqual([])
+    expect(stopped.h.events).toEqual([])
+  })
+
+  test('nothing changed: shown with its code', async () => {
+    const { h, code } = await preparing(promoPopup())
+    await start(h)
+    code.resolve('ABC')
+    await tick()
+    expect(h.shown).toEqual([519])
   })
 })
 
@@ -457,6 +709,29 @@ describe('Popups v3 engine — scenarios.json', () => {
     expect(Array.from(h.open.values())[0].runtime).toEqual({ promo_code: 'ABC123' })
   })
 
+  test('a popup and a banner of one promo code list prepared at once wait for one request', async () => {
+    let release
+    const h = harness({
+      popups: [
+        popupOf({ from: 519, design: 'element-promo-code.json' }),
+        popupOf({ from: 519, id: 620, layout: 'banner', placement: 'top', design: 'element-promo-code.json' }),
+      ],
+    })
+    h.fetchPromoCode.mockImplementation(() => new Promise((resolve) => (release = resolve)))
+    await start(h)
+    expect(h.fetchPromoCode).toHaveBeenCalledTimes(1)
+    release('ABC123')
+    await tick()
+    expect(h.shown.sort()).toEqual([519, 620])
+    expect(Array.from(h.open.values()).map((entry) => entry.runtime)).toEqual([{ promo_code: 'ABC123' }, { promo_code: 'ABC123' }])
+    // Ответ без кода не запоминается: следующий показ спрашивает снова.
+    h.fetchPromoCode.mockResolvedValue(null)
+    const other = parsePopupV3(popupOf({ from: 519, id: 630, promo_code_list_id: 8, design: 'element-promo-code.json' })).popup
+    expect(await h.engine.prepareBanner(other)).toBeNull()
+    expect(await h.engine.prepareBanner(other)).toBeNull()
+    expect(h.fetchPromoCode).toHaveBeenCalledTimes(3)
+  })
+
   test('519 without {{promo_code}} in the design does not ask for a code', async () => {
     const h = harness({ popups: [popupOf(519)] })
     await start(h)
@@ -514,5 +789,27 @@ describe('Popups v3 frequency', () => {
   test('the list of the fixture parses the same way the engine sees it', () => {
     const parsed = listResponse.payload.popups.map(parsePopupV3).filter((item) => item.popup)
     expect(parsed.length).toBe(6)
+  })
+})
+
+describe('Popups v3 engine — SDK events (DEV-4950)', () => {
+  const { SdkEvents, resetSdkEventListeners } = require('../lib/sdkEvents')
+  afterEach(() => resetSdkEventListeners())
+
+  test('every event of the popup goes to the listeners too, with the popup id as a number', async () => {
+    const received = []
+    SdkEvents.on('popup', (event) => received.push([event.type, event.campaign_id, event.params]))
+    const h = harness({ popups: [base[512]] })
+    await start(h)
+    h.open.get('shop:512').openProduct({ id: '42', url: 'https://shop.test/42' })
+    await tick()
+    expect(received.slice(0, 2)).toEqual([
+      ['show', 512, {}],
+      ['click', 512, {}],
+    ])
+    expect(h.events.slice(0, 2)).toEqual([
+      [512, 'show'],
+      [512, 'click'],
+    ])
   })
 })

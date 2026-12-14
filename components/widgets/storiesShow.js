@@ -12,6 +12,7 @@
 let host = null
 let active = null
 let sequence = 0
+const hostWaiters = new Set()
 
 /**
  * Подключает хост показа: `render(request | null)` получает текущий запрос или `null`.
@@ -20,6 +21,7 @@ let sequence = 0
 export function attachStoriesShowHost(render) {
   host = render
   if (active) render(active)
+  Array.from(hostWaiters).forEach((waiter) => waiter())
   return () => {
     if (host === render) host = null
   }
@@ -60,6 +62,26 @@ export function requestStoriesShow(options = {}) {
     active = request
     host(request)
   })
+}
+
+/**
+ * `callback(attached)`: хост показа подключён — сразу, синхронно, `true`; нет — когда подключится,
+ * но не дольше `timeoutMs` (холодный старт по ссылке: ссылка может прийти раньше, чем смонтирован
+ * `<SdkPopupOverlay>`); не дождались — `false`.
+ */
+export function whenStoriesShowHost(timeoutMs, callback) {
+  if (host) {
+    callback(true)
+    return
+  }
+  const done = (attached) => {
+    hostWaiters.delete(waiter)
+    clearTimeout(timer)
+    callback(attached)
+  }
+  const waiter = () => done(true)
+  const timer = setTimeout(() => done(false), timeoutMs)
+  hostWaiters.add(waiter)
 }
 
 /** Текущий запрос показа (для тестов и хоста). */

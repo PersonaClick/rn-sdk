@@ -3,8 +3,8 @@
 //
 //   import { PersonalizationButton } from '@personaClick/react-native-sdk/ui'
 //
-// v3 (попапы v3, сторис на API v3) в кит не входит: это не публичный API, у него свой шлюз
-// (`internal/v3`), который снимается, только когда v3 станет публичным.
+// API v3 — тоже здесь: сторис на API v3 (`apiV3Domain`, `handleLink`, «Поделиться», опросы) и попапы v3
+// (`PersonalizationPopups`). Прежний вход `internal/v3` остался совместимым алиасом тех же экспортов.
 
 // Токены. Чистые данные, без нативных зависимостей.
 export { PERSONALIZATION_TYPOGRAPHY, PERSONALIZATION_FONT_WEIGHT } from './constants/typography.constants';
@@ -47,6 +47,7 @@ export {
   Rating as PersonalizationRating,
   SearchResultsTitle as PersonalizationSearchResultsTitle,
   ProductImage as PersonalizationProductImage,
+  PinnedBadge as PersonalizationPinnedBadge,
   FavoritesBadge as PersonalizationFavoritesBadge,
   ProductCard as PersonalizationProductCard,
   ProductsList as PersonalizationProductsList,
@@ -76,8 +77,8 @@ export {
 // поиск, категории, рекомендации и сторис и держат своё состояние; история запросов — в AsyncStorage
 // (peer-зависимость SDK). Видео в сторис — react-native-video, если он стоит (опциональный peer, как у прежних сторис).
 // PersonalizationStories.show() рисуется слоем <SdkPopupOverlay> — хоста in-app попапов.
-// PersonalizationStories здесь и PersonalizationStoryViewer выше — без пропсов v3: их принимают только
-// одноимённые экспорты internal/v3.
+// Лента API v3 включается явно: `apiV3Domain` виджета или глобальный `PersonalizationStories.apiV3Domain`;
+// без него — старое API. Ссылки «Поделиться» — `PersonalizationStories.handleLink(url)`.
 export {
   InstantSearchField as PersonalizationInstantSearchField,
   RecommenderBlock as PersonalizationRecommenderBlock,
@@ -85,3 +86,16 @@ export {
   CategoryScreen as PersonalizationCategoryScreen,
   Stories as PersonalizationStories,
 } from './components/widgets'
+
+// Попапы v3 — документ design нового конструктора попапов, движок и рендер на JS. Спят, пока хост
+// не включил их у инстанса: PersonalizationPopups.of(sdk).enabled = true. Показ — слоем
+// <SdkPopupOverlay> (тот же хост, что у in-app попапов).
+export { PersonalizationPopups } from './lib/popupsV3'
+// Группа встроенных баннеров (DEV-4957): <PersonalizationBannerGroup code="home_top" /> на экране —
+// баннеры попапов v3 с макетом inline этой группы; пустая группа места не занимает.
+export { default as PersonalizationBannerGroup } from './components/PopupsV3/PopupV3BannerGroup'
+
+// Игры (DEV-4968): `Games.open(code)` — HTML5-игра проекта во весь экран в WebView
+// (react-native-webview — необязательная peer-зависимость; без неё игра не открывается). Показ —
+// слоем <SdkPopupOverlay>; кнопка «Игра» сторис v3 и попапов v3 открывает её сама.
+export { Games } from './lib/games'
