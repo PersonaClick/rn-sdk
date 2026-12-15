@@ -40,6 +40,7 @@ import { createSearchPagesLoader } from './searchSupport'
  *           imageAspect?: 'square'|'landscape'|'portrait',
  *           onBack?: Function, onSortPress?: Function,
  *           onProductPress?: (product: object) => void, onProductAction?: (product: object) => void,
+ *           favoriteIds?: Iterable<string>, onFavoriteChange?: (product: object, isFavorite: boolean) => void,
  *           onError?: (error: unknown) => void,
  *           foundPrefix?: string, foundSuffix?: string, countPrefix?: string, countSeparator?: string,
  *           loadMoreText?: string, emptyText?: string, errorText?: string, retryText?: string,
@@ -58,6 +59,7 @@ export default function SearchResultsScreen({
   foundPrefix = 'Found',
   foundSuffix = 'products',
   emptyText = 'No results for your request.',
+  onSubcategories: _onSubcategories,
   ...rest
 }) {
   const text = (query || '').trim()

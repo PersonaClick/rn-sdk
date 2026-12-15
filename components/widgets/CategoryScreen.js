@@ -3,6 +3,8 @@ import ResultsScreen from './ResultsScreen'
 import { createCategoryPagesLoader } from './categorySupport'
 
 const NO_BASE = Object.freeze({})
+/** Title/Page/Category: без поля снизу, в отличие от заголовка выдачи поиска. */
+const CATEGORY_TITLE = Object.freeze({ paddingBottom: 0 })
 
 /**
  * CategoryScreen — экран выдачи категории с данными SDK, сестра SearchResultsScreen и с тем же
@@ -15,7 +17,8 @@ const NO_BASE = Object.freeze({})
  * локациями. Ответ того же вида, что у поиска, но без `industrial_filters`: секций цвета и
  * размера у категории нет. Фасеты — как у поиска (`facets`, `maxFacets`).
  *
- * Название (`title`) задаёт хост, «назад» — `onBack`. Число товаров — «N products»: слова
+ * Название (`title`) задаёт хост, «назад» — `onBack`, стрелка «вниз» у названия — `onSubcategories`
+ * (список подкатегорий за хостом; без него стрелки нет). Число товаров — «N products»: слова
  * `foundPrefix` (по умолчанию нет) и `foundSuffix`. Сортировка, колбэки и остальные тексты —
  * как у SearchResultsScreen.
  *
@@ -27,6 +30,7 @@ const NO_BASE = Object.freeze({})
  * `awaitInstance` фасада.
  *
  * @param {{ categoryId: string, title?: string, sdk?: object, shopId?: string,
+ *           onSubcategories?: Function, subcategoriesLabel?: string,
  *           foundPrefix?: string, foundSuffix?: string, emptyText?: string }} props
  *        остальное — как у SearchResultsScreen
  */
@@ -46,6 +50,7 @@ export default function CategoryScreen({
       requestBase={NO_BASE}
       createLoader={createCategoryPagesLoader}
       title={title}
+      titleStyle={CATEGORY_TITLE}
       foundPrefix={foundPrefix}
       foundSuffix={foundSuffix}
       emptyText={emptyText}

@@ -4,6 +4,7 @@ import { usePersonalizationTheme } from '../../theme/personalization-theme'
 import { PERSONALIZATION_ICONS } from '../../constants/icons.constants'
 import Title from './Title'
 import Button from './Button'
+import TintedIconButton from './TintedIconButton'
 import InputField from './InputField'
 import CheckboxWithLabel from './CheckboxWithLabel'
 import Accordion from './Accordion'
@@ -13,7 +14,7 @@ import Accordion from './Accordion'
  *
  * Источник: Figma Mobile SDK UI Kit, страница SearchResultsScreen — Search Results/Filters
  * (203:8083) и /Filters Dark Theme (241:10831). Заголовок — Title c ghost-кнопкой
- * cross-large (Title/Filters, 204:8340). Секции двух видов: диапазон «From — to» из двух
+ * cross-large Text/Hint (Title/Page/Filters, 204:8340). Секции двух видов: диапазон «From — to» из двух
  * InputField md и список CheckboxWithLabel с Accordion «показать ещё». Внизу Button md:
  * secondary «Reset» и primary «Apply» поровну. Шаг между секциями 16, внутри секции 12,
  * заголовок секции — lgEmphasized 18/28. Фон экрана — backgroundGeneric.
@@ -124,7 +125,13 @@ export default function Filters({
       <Title
         title={title}
         trailing={
-          <Button size="md" view="ghost" iconStart={PERSONALIZATION_ICONS.crossLarge} renderIcon={renderIcon} onPress={onClose} />
+          <TintedIconButton
+            icon={PERSONALIZATION_ICONS.crossLarge}
+            color={colors.textHint}
+            label={CLOSE_LABEL}
+            onPress={onClose}
+            renderIcon={renderIcon}
+          />
         }
       />
       {/* Заголовок и кнопки закреплены, прокручиваются только секции: фасетов бывает десятки,
@@ -147,6 +154,8 @@ export default function Filters({
 }
 
 const DEFAULT_COLLAPSED = 5
+/** Подпись крестика для скринридера, как у PageTitle. */
+const CLOSE_LABEL = 'Close'
 
 const styles = StyleSheet.create({
   screen: { gap: 16 },

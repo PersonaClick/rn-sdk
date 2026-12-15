@@ -7,13 +7,11 @@ import { PERSONALIZATION_ICONS } from '../../constants/icons.constants'
  * Rating — рейтинг товара, короткая форма.
  *
  * Источник: Figma Mobile SDK UI Kit, секция Rating (88:209), фрейм Product Short (237:4711).
- * Вариант Reviews меняет только данные и цвет звезды: без отзывов она серая.
+ * Вариант Reviews меняет только данные и цвет звезды: с отзывами она Semantic/Warning Subtle,
+ * без них — Neutral Subtle.
  *
  * Внимание: типографика 16/20 — кегль со ступени base, интерлиньяж со ступени sm.
  * Ступень base — это 16/24, поэтому размеры заданы явно.
- *
- * Цвет заполненной звезды в макете не привязан к переменной, взят ближайший
- * существующий токен semanticWarning — его стоит подтвердить у дизайнера.
  *
  * @param {{ value: string, reviews: number,
  *           renderIcon?: (svg: string, color: string, size: number) => React.ReactNode,
@@ -22,12 +20,11 @@ import { PERSONALIZATION_ICONS } from '../../constants/icons.constants'
 export default function Rating({ value, reviews = 0, renderIcon, style }) {
   const theme = usePersonalizationTheme()
   const { colors } = theme
-  const starColor = reviews > 0 ? colors.semanticWarning : colors.lineGeneric
 
   return (
     <View style={[styles.row, style]}>
       <View style={styles.star}>
-        {renderIcon ? renderIcon(PERSONALIZATION_ICONS.starFill, starColor, 20) : null}
+        {renderIcon ? renderIcon(PERSONALIZATION_ICONS.starFill, starColor(colors, reviews > 0), 20) : null}
       </View>
       <View style={styles.numbers}>
         <Text
@@ -41,6 +38,11 @@ export default function Rating({ value, reviews = 0, renderIcon, style }) {
       </View>
     </View>
   )
+}
+
+/** Звезда рейтинга: закрашенная — Semantic/Warning Subtle, пустая — Neutral Subtle. */
+export function starColor(colors, filled) {
+  return filled ? colors.semanticWarningSubtle : colors.neutralSubtle
 }
 
 const styles = StyleSheet.create({

@@ -14,7 +14,7 @@ export type PersonalizationTypographyKey =
 
 /** @see ./constants/typography.constants */
 export const PERSONALIZATION_TYPOGRAPHY: Record<PersonalizationTypographyKey, PersonalizationTextStyle>
-export const PERSONALIZATION_FONT_WEIGHT: { regular: '400'; semibold: '600' }
+export const PERSONALIZATION_FONT_WEIGHT: { regular: '400'; medium: '500'; semibold: '600' }
 
 export type PersonalizationSpacingKey =
   | 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'xl2' | 'xl3' | 'xl4' | 'xl5' | 'xl6' | 'xl7'
@@ -60,7 +60,8 @@ export const PERSONALIZATION_ELEVATION: Record<PersonalizationElevationKey, Pers
 export type PersonalizationIconName = string
 
 /**
- * Raw SVG sources, 32x32. React Native cannot render SVG on its own — pass the
+ * Raw SVG sources: the original set in a 32x32 box, the rest in boxes of 16, 20, 24, 32, 48 or 80;
+ * one solid colour (`fill="black"`) each. React Native cannot render SVG on its own — pass the
  * string to a renderer such as `SvgXml` from react-native-svg.
  * @see ./constants/icons.constants
  */
@@ -80,6 +81,9 @@ export const PERSONALIZATION_COLORS: {
   dark: PersonalizationColorSet
 }
 
+/** Layer opacity: a disabled control as a whole (translucent colours carry their own alpha). */
+export const PERSONALIZATION_OPACITY: { disabled: number }
+
 /**
  * Design system components. Pure React Native primitives, no native deps.
  *
@@ -91,8 +95,8 @@ export const PERSONALIZATION_COLORS: {
 export interface PersonalizationBadgeProps {
   label: string
   size?: 'lg' | 'md' | 'sm'
-  /** `danger` is the discount badge on a product card. */
-  view?: 'warning' | 'danger'
+  /** `warning` by default; `danger` is the discount badge on a product card; `secondary` is grey with dark text. */
+  view?: 'warning' | 'danger' | 'primary' | 'secondary' | 'success' | 'info'
   style?: object
 }
 export const PersonalizationBadge: ComponentType<PersonalizationBadgeProps>
@@ -120,12 +124,16 @@ export interface PersonalizationCheckboxProps {
   uncheckedColor?: string
   /** Рамка пустого вместо Line/Input. */
   borderColor?: string
+  /** Подпись для скринридера. */
+  accessibilityLabel?: string
   style?: object
 }
 export const PersonalizationCheckbox: ComponentType<PersonalizationCheckboxProps>
 
 export interface PersonalizationCheckboxWithLabelProps extends PersonalizationCheckboxProps {
   label: string
+  /** Кегль подписи: `md` — 16/20 (по умолчанию), `sm` — 14/20. */
+  size?: 'md' | 'sm'
 }
 export const PersonalizationCheckboxWithLabel: ComponentType<PersonalizationCheckboxWithLabelProps>
 
@@ -154,6 +162,8 @@ export interface PersonalizationButtonProps {
   onDark?: boolean
   /** The `rounded` radius instead of the size's one: an icon-only button becomes a circle. */
   rounded?: boolean
+  /** What the screen reader calls the button; an icon-only one has nothing else to read. */
+  accessibilityLabel?: string
   renderIcon?: (svg: string, color: string, size: number) => ReactNode
   style?: object
 }
@@ -163,12 +173,22 @@ export interface PersonalizationButtonGroupItem {
   icon: string
   /** Icon for the selected segment; falls back to `icon`. */
   activeIcon?: string
+  /** What the screen reader calls the segment. */
+  accessibilityLabel?: string
+}
+
+/** A text segment. */
+export interface PersonalizationButtonGroupTextItem {
+  label: string
+  accessibilityLabel?: string
 }
 
 export interface PersonalizationButtonGroupProps {
-  items: PersonalizationButtonGroupItem[]
+  items: Array<PersonalizationButtonGroupItem | PersonalizationButtonGroupTextItem>
   selectedIndex?: number
   size?: 'md' | 'sm'
+  /** The selected segment: Brand/Primary (`primary`, the default) or Button/Secondary Focus. */
+  view?: 'primary' | 'secondary'
   onSelect?: (index: number) => void
   renderIcon?: (svg: string, color: string, size: number) => ReactNode
   style?: object
@@ -179,12 +199,44 @@ export interface PersonalizationInputFieldProps {
   value?: string
   placeholder?: string
   size?: 'lg' | 'md' | 'sm'
-  type?: 'search' | 'input' | 'select'
+  type?: 'search' | 'input' | 'select' | 'number' | 'password'
   disabled?: boolean
+  /** Label above the field, of the field's size. */
+  label?: string
+  /**
+   * Message under the field. A field without a label whose message comes up while typing takes an
+   * empty string before that: `undefined` has no wrapper, and adding one would remount the field.
+   */
+  message?: string
+  /** Error look: the border, the label and the message in Semantic/Danger. */
+  danger?: boolean
+  /**
+   * Many lines, for `input`: at least two and a half lines high, grows up to six, then scrolls inside.
+   * Return adds a line, so `onSubmitEditing` is not called.
+   */
+  multiline?: boolean
+  /** `number`: the bounds and the step (1 by default) of the minus and plus buttons. */
+  min?: number
+  max?: number
+  step?: number
+  /** `number`: the value after a button, or the typed one, brought into the bounds, when the typing ends. */
+  onNumberChange?: (value: number) => void
   onChangeText?: (text: string) => void
   onSubmitEditing?: () => void
   onClear?: () => void
   onSelectPress?: () => void
+  /** The field lost the focus. */
+  onBlur?: () => void
+  /** Takes the focus (and the keyboard) as soon as it appears. `false` by default. */
+  autoFocus?: boolean
+  /** What the screen reader calls the buttons: "Clear", "Decrease", "Increase", "Show password", "Hide password". */
+  clearLabel?: string
+  decrementLabel?: string
+  incrementLabel?: string
+  showPasswordLabel?: string
+  hidePasswordLabel?: string
+  /** What the screen reader calls the field; `label` by default. */
+  accessibilityLabel?: string
   renderIcon?: (svg: string, color: string, size: number) => ReactNode
   style?: object
 }
@@ -194,6 +246,12 @@ export interface PersonalizationTitleProps {
   title: string
   leading?: ReactNode
   trailing?: ReactNode
+  /** The arrow to the right of the title, before `trailing`; without it there is no arrow. */
+  onSubcategories?: () => void
+  /** What the screen reader calls the arrow, "Subcategories" by default. */
+  subcategoriesLabel?: string
+  /** Draws the arrow. */
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
   style?: object
 }
 export const PersonalizationTitle: ComponentType<PersonalizationTitleProps>
@@ -222,9 +280,15 @@ export interface PersonalizationListLabelProps {
 }
 export const PersonalizationListLabel: ComponentType<PersonalizationListLabelProps>
 
+export type PersonalizationDotsView = 'round' | 'bar'
+
 export interface PersonalizationDotsProps {
   count: number
   selectedIndex?: number
+  /** Bars of 24x4 (`bar`, the default) or the former circles of 16 (`round`). */
+  view?: PersonalizationDotsView
+  /** Over black: the inactive dots are Text/Light Hint. `false` by default. */
+  onDark?: boolean
   style?: object
 }
 export const PersonalizationDots: ComponentType<PersonalizationDotsProps>
@@ -238,6 +302,7 @@ export interface PersonalizationCountProps {
 }
 export const PersonalizationCount: ComponentType<PersonalizationCountProps>
 
+/** Short rating: one star — Semantic/Warning Subtle with reviews, Neutral Subtle without. */
 export interface PersonalizationRatingProps {
   value: string
   reviews: number
@@ -248,8 +313,11 @@ export const PersonalizationRating: ComponentType<PersonalizationRatingProps>
 
 export interface PersonalizationSearchResultsTitleProps {
   title: string
+  /** The grid / list switch at the end of the results row. */
   selectedViewIndex?: number
   onBack?: () => void
+  /** What the screen reader calls the back button, "Back" by default. */
+  backLabel?: string
   onViewChange?: (index: number) => void
   onFilters?: () => void
   onSort?: () => void
@@ -258,6 +326,10 @@ export interface PersonalizationSearchResultsTitleProps {
   /** `count` не задан — число ещё неизвестно (выдача грузится): кнопки на месте, строки «Найдено» нет. */
   results?: { prefix: string; count?: number; suffix: string }
   filters?: Array<{ label: string; onRemove: () => void }>
+  /** The arrow to the subcategories next to the title of a category; without it there is no arrow. */
+  onSubcategories?: () => void
+  /** What the screen reader calls the arrow, "Subcategories" by default. */
+  subcategoriesLabel?: string
   renderIcon?: (svg: string, color: string, size: number) => ReactNode
   style?: object
 }
@@ -342,10 +414,32 @@ export interface PersonalizationProductCardProps {
   onAction?: () => void
   /** Нажатие на карточку целиком (не на кнопку) — открыть товар. */
   onPress?: () => void
+  /** Товар в избранном. По умолчанию `false`. */
+  isFavorite?: boolean
+  /**
+   * Сердце в правом верхнем углу картинки: новое состояние по нажатию (карточку оно не открывает). Без
+   * него сердца нет. Бейдж скидки колонок стоит в левом нижнем углу картинки, у list — рядом с ценой.
+   */
+  onFavoriteChange?: (isFavorite: boolean) => void
+  /** Подпись сердца для скринридера, по умолчанию «Favorites». */
+  favoriteLabel?: string
   renderIcon?: (svg: string, color: string, size: number) => ReactNode
   style?: object
 }
 export const PersonalizationProductCard: ComponentType<PersonalizationProductCardProps>
+
+/** Ids of the favorite products. */
+export type PersonalizationFavoriteIds = ReadonlySet<string> | readonly string[]
+
+/** Hearts on the cards of a product list: the set and its changes are the host's. */
+export interface PersonalizationFavoritesProps<Product = PersonalizationProduct> {
+  /** Ids of the favorite products; none by default. */
+  favoriteIds?: PersonalizationFavoriteIds
+  /** A press on a heart; without it there are no hearts. */
+  onFavoriteChange?: (product: Product, isFavorite: boolean) => void
+  /** What the screen reader calls a heart, "Favorites" by default. */
+  favoriteLabel?: string
+}
 
 /** Product data for the catalogue layouts. Strings come pre-formatted. */
 export interface PersonalizationProduct {
@@ -364,7 +458,7 @@ export interface PersonalizationProduct {
   deeplink?: string | null
 }
 
-export interface PersonalizationProductsListProps {
+export interface PersonalizationProductsListProps extends PersonalizationFavoritesProps {
   layout?: 'carousel' | 'grid' | 'list'
   products: PersonalizationProduct[]
   imageAspect?: 'square' | 'landscape' | 'portrait'
@@ -381,7 +475,7 @@ export interface PersonalizationProductsListProps {
 export const PersonalizationProductsList: ComponentType<PersonalizationProductsListProps>
 
 /** Блок товаров хоста: заголовок, товары, у карусели — «Show all» и точки. */
-export interface PersonalizationProductsBlockProps {
+export interface PersonalizationProductsBlockProps extends PersonalizationFavoritesProps {
   layout?: 'carousel' | 'grid' | 'list'
   /** Нет или пустая строка — без строки заголовка (и без «Show all»). */
   title?: string
@@ -423,6 +517,8 @@ export const PersonalizationSuggestionRow: ComponentType<PersonalizationSuggesti
 /** Instant search screen: field with Cancel, recent searches, suggestions, categories, products. */
 export interface PersonalizationInstantSearchProps {
   query?: string
+  /** The field takes the focus (and the keyboard) as soon as it appears. `false` by default. */
+  autoFocus?: boolean
   placeholder?: string
   cancelText?: string
   onCancel?: () => void
@@ -524,7 +620,7 @@ export interface PersonalizationInAppPopupProps {
 
 export const PersonalizationInAppPopup: ComponentType<PersonalizationInAppPopupProps>
 
-export interface PersonalizationCatalogProps {
+export interface PersonalizationCatalogProps extends PersonalizationFavoritesProps {
   header?: ReactNode
   layout?: 'grid' | 'list'
   products: PersonalizationProduct[]
@@ -633,6 +729,645 @@ export interface PersonalizationLoyaltyCardProps {
   style?: object
 }
 export const PersonalizationLoyaltyCard: ComponentType<PersonalizationLoyaltyCardProps>
+
+// --- Базовые компоненты ---------------------------------------------------------------------------
+
+/**
+ * Переключатель: MD 56x32, SM 42x24. Управляемый, кружок доезжает анимацией. Disabled — весь контрол
+ * прозрачностью 0.55.
+ */
+export interface PersonalizationToggleProps {
+  checked?: boolean
+  onChange?: (checked: boolean) => void
+  size?: 'md' | 'sm'
+  disabled?: boolean
+  /** Подпись для скринридера. */
+  accessibilityLabel?: string
+  style?: object
+}
+export const PersonalizationToggle: ComponentType<PersonalizationToggleProps>
+
+/** Радиокнопка 20x20. Управляемая: единственный выбор в группе ведёт хост. */
+export interface PersonalizationRadioProps {
+  checked?: boolean
+  /** Нажатие на неотмеченную; на отмеченной не зовётся. */
+  onChange?: (checked: boolean) => void
+  disabled?: boolean
+  /** Подпись для скринридера. */
+  accessibilityLabel?: string
+  style?: object
+}
+export const PersonalizationRadio: ComponentType<PersonalizationRadioProps>
+
+/** Радиокнопка с подписью: `md` — 16/20 (по умолчанию), `sm` — 14/20. */
+export interface PersonalizationRadioWithLabelProps extends PersonalizationRadioProps {
+  label: string
+  size?: 'md' | 'sm'
+}
+export const PersonalizationRadioWithLabel: ComponentType<PersonalizationRadioWithLabelProps>
+
+/** Вариант группы. */
+export interface PersonalizationRadioGroupItem {
+  id: string | number
+  title: string
+  disabled?: boolean
+}
+
+/** Список радиокнопок с подписями и одним выбором, шаг 12. Управляемый: `value` ведёт хост. */
+export interface PersonalizationRadioGroupProps {
+  items: PersonalizationRadioGroupItem[]
+  /** `id` выбранного варианта; нет такого — не выбран ни один. */
+  value?: string | number | null
+  /** `id` нажатого варианта; на выбранном не зовётся. */
+  onChange?: (value: string | number) => void
+  size?: 'md' | 'sm'
+  /** Выключает всю группу. */
+  disabled?: boolean
+  /** Подпись группы для скринридера. */
+  accessibilityLabel?: string
+  style?: object
+}
+export const PersonalizationRadioGroup: ComponentType<PersonalizationRadioGroupProps>
+
+export type PersonalizationFieldState = 'default' | 'danger' | 'disabled'
+
+/** Подпись над полем: Medium 18/24, 16/20, 14/16, снизу 8. */
+export interface PersonalizationFieldLabelProps {
+  label: string
+  size?: 'lg' | 'md' | 'sm'
+  state?: PersonalizationFieldState
+  style?: object
+}
+export const PersonalizationFieldLabel: ComponentType<PersonalizationFieldLabelProps>
+
+/** Сообщение под полем: обычное 18/24, 16/20, 14/16, сверху 4. */
+export interface PersonalizationFieldMessageProps {
+  message: string
+  size?: 'lg' | 'md' | 'sm'
+  state?: PersonalizationFieldState
+  style?: object
+}
+export const PersonalizationFieldMessage: ComponentType<PersonalizationFieldMessageProps>
+
+/**
+ * Сердце «в избранном»: по умолчанию Background/Generic с рамкой 2 Line/Generic, отмеченное —
+ * Semantic/Danger. Нажимается только с `onChange`, касание 44.
+ */
+export interface PersonalizationHeartBadgeProps {
+  checked?: boolean
+  onChange?: (checked: boolean) => void
+  /** `md` — 24 (по умолчанию), `lg` — 32. */
+  size?: 'md' | 'lg'
+  /** Подпись для скринридера, по умолчанию «Favorites». */
+  accessibilityLabel?: string
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationHeartBadge: ComponentType<PersonalizationHeartBadgeProps>
+
+/** Пять звёзд 24, оценка 20/24 и число отзывов 18/20. */
+export interface PersonalizationRatingFullProps {
+  /** Отформатированная оценка, например «4,7». */
+  value: string
+  reviews: number
+  /** Оценка числом для звёзд; без неё — число из `value`. Без отзывов все звёзды пустые. */
+  rating?: number
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationRatingFull: ComponentType<PersonalizationRatingFullProps>
+
+/** Пять звёзд оценки: LG 32, MD 24, SM 20. Половинок нет — округляется до ближайшей целой. */
+export interface PersonalizationReviewStarsProps {
+  /** 0…5. */
+  rating?: number
+  size?: 'lg' | 'md' | 'sm'
+  /** Выбор касанием и протягиванием, 1…5; без него — только рисунок. */
+  onChange?: (rating: number) => void
+  /** Подпись для скринридера; у нарисованных по умолчанию «N/5». */
+  accessibilityLabel?: string
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationReviewStars: ComponentType<PersonalizationReviewStarsProps>
+
+/** Точка состояния с подписью: LG 12 и 16/24, MD 10 и 14/20, SM 8 и 12/16. */
+export interface PersonalizationStatusProps {
+  status?: 'success' | 'danger' | 'warning' | 'info' | 'disabled'
+  label?: string
+  size?: 'lg' | 'md' | 'sm'
+  /** `false` — только точка; скринридер подпись всё равно читает. По умолчанию `true`. */
+  showLabel?: boolean
+  style?: object
+}
+export const PersonalizationStatus: ComponentType<PersonalizationStatusProps>
+
+/** Подложка аватара: Neutral Subtle или Subtle своей семантики. */
+export type PersonalizationAvatarView = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+
+/** Чей аватар рисует компонент, у которого он внутри. */
+export interface PersonalizationAvatarContent {
+  initials?: string
+  source?: object
+  view?: PersonalizationAvatarView
+}
+
+/** Аватар: LG 80, MD 60, SM 40. Картинка, а пока её нет (или не загрузилась) — инициалы. */
+export interface PersonalizationAvatarProps {
+  initials?: string
+  source?: object
+  size?: 'lg' | 'md' | 'sm'
+  /** По умолчанию `neutral`. */
+  view?: PersonalizationAvatarView
+  /** Подпись для скринридера, по умолчанию инициалы. */
+  accessibilityLabel?: string
+  style?: object
+}
+export const PersonalizationAvatar: ComponentType<PersonalizationAvatarProps>
+
+/** Строка меню. */
+export interface PersonalizationDropdownItem {
+  id: string | number
+  label: string
+  disabled?: boolean
+}
+
+/**
+ * Меню одного выбора под якорем — дочерним узлом. Открывается поверх экрана (нативная Modal),
+ * открытием владеет хост; длиннее экрана — прокручивается.
+ */
+export interface PersonalizationDropdownProps {
+  visible?: boolean
+  /** Касание снаружи, «назад» или выбранная строка (после `onSelect`). */
+  onClose?: () => void
+  items: PersonalizationDropdownItem[]
+  selectedId?: string | number
+  onSelect?: (item: PersonalizationDropdownItem) => void
+  /** Подпись «закрыть» для скринридера, по умолчанию «Close». */
+  closeLabel?: string
+  /** Занятые края окна (безопасная зона): меню на них не заходит. */
+  insets?: { top?: number; bottom?: number }
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  /** Якорь: остаётся в своей вёрстке. */
+  children?: ReactNode
+  /** Стиль обёртки якоря. */
+  style?: object
+}
+export const PersonalizationDropdown: ComponentType<PersonalizationDropdownProps>
+
+/** Категория меню; `children` — её подкатегории. */
+export interface PersonalizationDrawerItem {
+  id: string | number
+  title: string
+  children?: PersonalizationDrawerItem[]
+}
+
+/**
+ * Полноэкранное меню категорий. Нажатие на ветку открывает её уровень, на лист — `onSelect`; уровнями
+ * владеет само меню. На экран (модалкой, слоем) его выводит хост: оно заполняет данное ему место,
+ * безопасные зоны — за хостом.
+ */
+export interface PersonalizationDrawerProps {
+  /** Заголовок верхнего уровня. */
+  title: string
+  items: PersonalizationDrawerItem[]
+  /** Активная категория: Text/Brand со стрелкой впереди. */
+  activeId?: string | number
+  onSelect?: (item: PersonalizationDrawerItem) => void
+  /** Уведомление: открытый уровень закрыт. */
+  onBack?: () => void
+  onClose?: () => void
+  /** Подписи для скринридера, по умолчанию «Back» и «Close». */
+  backLabel?: string
+  closeLabel?: string
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationDrawer: ComponentType<PersonalizationDrawerProps>
+
+/**
+ * Шапка экрана магазина: меню, название, корзина с числом товаров и кабинет. Высота 48, безопасная
+ * зона сверху — за хостом.
+ */
+export interface PersonalizationHeaderProps {
+  title?: string
+  /** Число товаров на бейдже корзины; 0 — бейджа нет. */
+  cartCount?: number
+  /** Кнопки и бейдж, все по умолчанию `true`. */
+  showMenu?: boolean
+  showCart?: boolean
+  showAccount?: boolean
+  showCartBadge?: boolean
+  onMenu?: () => void
+  onCart?: () => void
+  onAccount?: () => void
+  /** Подписи для скринридера, по умолчанию «Menu», «Cart» и «Account». */
+  menuLabel?: string
+  cartLabel?: string
+  accountLabel?: string
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationHeader: ComponentType<PersonalizationHeaderProps>
+
+/** Полоса прогресса высотой 8, непрерывная. */
+export interface PersonalizationProgressBarProps {
+  /** 0…1. */
+  value?: number
+  /** Подпись для скринридера. */
+  accessibilityLabel?: string
+  style?: object
+}
+export const PersonalizationProgressBar: ComponentType<PersonalizationProgressBarProps>
+
+/** Состояние экрана: иконка 80, заголовок, сообщение и кнопка; любая часть не обязательна. */
+export interface PersonalizationStateProps {
+  /** Исходник SVG из `PERSONALIZATION_ICONS`. */
+  icon?: string
+  title?: string
+  message?: string
+  actionText?: string
+  onAction?: () => void
+  /** Цвет иконки: `empty` — Neutral Subtle (по умолчанию), `success` — Semantic/Success. */
+  view?: 'empty' | 'success'
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationState: ComponentType<PersonalizationStateProps>
+
+/** Строка меню 32: иконка, подпись 18/28, бейдж и стрелка. */
+export interface PersonalizationMenuItemProps {
+  label: string
+  /** Исходник SVG из `PERSONALIZATION_ICONS`. */
+  icon?: string
+  badge?: string | number
+  /** Стрелка в конце, по умолчанию `true`. */
+  showArrow?: boolean
+  onPress?: () => void
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationMenuItem: ComponentType<PersonalizationMenuItemProps>
+
+/**
+ * Заголовок экрана высотой 40: «назад», название 20/32, действия и крестик. С `avatar` или
+ * `description` — вид Details: аватар SM, название 20/20 и описание 14/16.
+ */
+export interface PersonalizationPageTitleProps {
+  title: string
+  description?: string
+  avatar?: PersonalizationAvatarContent
+  /** Кнопка «назад»; без него её нет. */
+  onBack?: () => void
+  /** Крестик; без него его нет. */
+  onClose?: () => void
+  /** Узел между названием и крестиком. */
+  actions?: ReactNode
+  /** Подписи для скринридера, по умолчанию «Back» и «Close». */
+  backLabel?: string
+  closeLabel?: string
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationPageTitle: ComponentType<PersonalizationPageTitleProps>
+
+/** Заголовок секции 20/32 с кнопкой «Show all» справа; без `actionText` кнопки нет. */
+export interface PersonalizationSectionTitleProps {
+  title: string
+  actionText?: string
+  onAction?: () => void
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationSectionTitle: ComponentType<PersonalizationSectionTitleProps>
+
+/** Дата в ленте сообщений: по центру, 14/20 Text/Hint. */
+export interface PersonalizationMessageDateProps {
+  date: string
+  style?: object
+}
+export const PersonalizationMessageDate: ComponentType<PersonalizationMessageDateProps>
+
+/**
+ * Нижняя плашка Background/Modal: верхние углы 24, поля 16/20, содержимое в ряд с шагом 20. Тёмная в
+ * обеих схемах: и она, и кит внутри берут тёмный набор цветов.
+ */
+export interface PersonalizationModalBarProps {
+  children?: ReactNode
+  style?: object
+}
+export const PersonalizationModalBar: ComponentType<PersonalizationModalBarProps>
+
+/** Плашка-предупреждение: иконка, текст и крестик, верхние углы 24. Тёмная в обеих схемах. */
+export interface PersonalizationAlertBarProps {
+  message: string
+  /** Крестик; без него его нет. */
+  onClose?: () => void
+  /** Подпись крестика для скринридера, по умолчанию «Close». */
+  closeLabel?: string
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationAlertBar: ComponentType<PersonalizationAlertBarProps>
+
+// --- Карточки: корзина, заказы, профиль, сообщения, категория -------------------------------------
+
+/**
+ * Товар в корзине: картинка с чекбоксом, цены, название, сердце, удаление, количество и кнопка. Часть
+ * без своего колбэка не рисуется; поле количества есть всегда, без `onQuantityChange` — выключено.
+ */
+export interface PersonalizationCartItemProps {
+  source?: object
+  price: string
+  /** Не зачёркнута. */
+  oldPrice?: string
+  /** До четырёх строк. */
+  name: string
+  selected?: boolean
+  isFavorite?: boolean
+  quantity?: number
+  /** По умолчанию 1. */
+  minQuantity?: number
+  maxQuantity?: number
+  /** `false` — поле количества выключено. По умолчанию `true`. */
+  quantityEnabled?: boolean
+  /** Кнопка справа; рисуется с `onAction`. */
+  actionText?: string
+  onSelectedChange?: (selected: boolean) => void
+  onFavoriteChange?: (isFavorite: boolean) => void
+  onRemove?: () => void
+  /** Целое в границах: после кнопки или когда ввод закончен. */
+  onQuantityChange?: (quantity: number) => void
+  onAction?: () => void
+  /** Нажатие на верхний ряд: картинку, цены и название. */
+  onPress?: () => void
+  /** Подписи для скринридера: «Select», «Favorites», «Remove», «Quantity», «Decrease», «Increase». */
+  selectLabel?: string
+  favoriteLabel?: string
+  removeLabel?: string
+  quantityLabel?: string
+  decrementLabel?: string
+  incrementLabel?: string
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationCartItem: ComponentType<PersonalizationCartItemProps>
+
+/** Товар заказа, 100 в ширину: картинка с бейджем количества и цена. */
+export interface PersonalizationOrderProductProps {
+  source?: object
+  /** Бейдж на картинке, например «2 шт». */
+  quantityText?: string
+  price: string
+  onPress?: () => void
+  /** Подпись для скринридера; без неё — количество и цена. */
+  accessibilityLabel?: string
+  style?: object
+}
+export const PersonalizationOrderProduct: ComponentType<PersonalizationOrderProductProps>
+
+/** Товар карточки заказа. */
+export interface PersonalizationOrderCardProduct {
+  id?: string
+  source?: object
+  quantityText?: string
+  price: string
+  accessibilityLabel?: string
+}
+
+/** Состояние заказа — цвет полосы у заголовка: Neutral Subtle или семантический. */
+export type PersonalizationOrderStatus = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+
+/** Карточка заказа: состояние и доставка, прокручиваемые товары, кнопка во всю ширину. */
+export interface PersonalizationOrderCardProps {
+  title: string
+  delivery?: string
+  /** По умолчанию `neutral`. */
+  status?: PersonalizationOrderStatus
+  products?: PersonalizationOrderCardProduct[]
+  /** Кнопка; рисуется с `onAction`. */
+  actionText?: string
+  onAction?: () => void
+  onPress?: () => void
+  onProductPress?: (index: number) => void
+  style?: object
+}
+export const PersonalizationOrderCard: ComponentType<PersonalizationOrderCardProps>
+
+/** Покупатель в кабинете: аватар LG, имя, данные и кнопка «изменить». */
+export interface PersonalizationProfileCardProps {
+  name: string
+  details?: string
+  avatar?: PersonalizationAvatarContent
+  /** Кнопка «изменить»; без него её нет. */
+  onEdit?: () => void
+  /** Подпись кнопки для скринридера, по умолчанию «Edit». */
+  editLabel?: string
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationProfileCard: ComponentType<PersonalizationProfileCardProps>
+
+/** Группа сообщений в списке: аватар SM, название, описание, время и непрочитанные. */
+export interface PersonalizationMessageGroupProps {
+  title: string
+  details?: string
+  time?: string
+  /** Бейдж с числом; 0 — без него, больше 99 — «99+». */
+  unreadCount?: number
+  avatar?: PersonalizationAvatarContent
+  onPress?: () => void
+  /** Непрочитанные для скринридера, по умолчанию «N unread». */
+  unreadLabel?: (count: number) => string
+  style?: object
+}
+export const PersonalizationMessageGroup: ComponentType<PersonalizationMessageGroupProps>
+
+/**
+ * Входящее сообщение: пузырь с хвостиком слева внизу, по ширине текста и не шире 85 % места. Время —
+ * отдельной строкой справа.
+ */
+export interface PersonalizationMessageProps {
+  text: string
+  title?: string
+  time?: string
+  style?: object
+}
+export const PersonalizationMessage: ComponentType<PersonalizationMessageProps>
+
+/** Карточка категории: квадратная картинка во всю данную ширину и название. */
+export interface PersonalizationCategoryCardProps {
+  title: string
+  source?: object
+  onPress?: () => void
+  style?: object
+}
+export const PersonalizationCategoryCard: ComponentType<PersonalizationCategoryCardProps>
+
+/** Итог корзины внизу экрана: подпись, сумма и кнопка. Тёмный в обеих схемах. */
+export interface PersonalizationCartBarProps {
+  caption?: string
+  total: string
+  /** Не зачёркнута. */
+  oldTotal?: string
+  actionText?: string
+  /** `false` — кнопка выключена. По умолчанию `true`. */
+  actionEnabled?: boolean
+  onAction?: () => void
+  style?: object
+}
+export const PersonalizationCartBar: ComponentType<PersonalizationCartBarProps>
+
+/**
+ * Фото товара: листаемые квадратные картинки с бейджем, сердцем и точками. Одна картинка — без точек и
+ * листания, ни одной — заглушка.
+ */
+export interface PersonalizationProductGalleryProps {
+  images?: object[]
+  /** Какая картинка показана: новое значение прокручивает к ней. */
+  selectedIndex?: number
+  /** Картинку перелистнули. */
+  onIndexChange?: (index: number) => void
+  /** Бейдж SM слева внизу. */
+  badgeText?: string
+  /** Вид бейджа, по умолчанию `warning`. */
+  badgeView?: PersonalizationBadgeProps['view']
+  isFavorite?: boolean
+  /** Сердце справа вверху; без него его нет. */
+  onFavoriteChange?: (isFavorite: boolean) => void
+  onImagePress?: (index: number) => void
+  /** Подпись сердца для скринридера, по умолчанию «Favorites». */
+  favoriteLabel?: string
+  /** Подпись картинки для скринридера (номер с единицы), по умолчанию «Photo 2 of 5». */
+  imageLabel?: (number: number, count: number) => string
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationProductGallery: ComponentType<PersonalizationProductGalleryProps>
+
+// --- Отзывы ---------------------------------------------------------------------------------------
+
+/** Товар, о котором отзыв: картинка 120, бренд и название. */
+export interface PersonalizationReviewedProductProps {
+  source?: object
+  brand?: string
+  name: string
+  onPress?: () => void
+  style?: object
+}
+export const PersonalizationReviewedProduct: ComponentType<PersonalizationReviewedProductProps>
+
+/**
+ * Фото отзыва: ряд плиток 60, прокручивается вбок. С `onRemove` у плиток корзина в углу, с `onAdd` —
+ * пустая плитка с плюсом, пока фото меньше `maxPhotos`.
+ */
+export interface PersonalizationReviewPhotosProps {
+  /** `source` картинок: адреса или файлы устройства. */
+  photos?: object[]
+  /** По умолчанию 5. */
+  maxPhotos?: number
+  onPhotoPress?: (index: number) => void
+  onRemove?: (index: number) => void
+  onAdd?: () => void
+  /** Подписи для скринридера: «Photo 2 of 5» (номер с единицы), «Remove photo», «Add photo». */
+  photoLabel?: (number: number, count: number) => string
+  removeLabel?: string
+  addLabel?: string
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  /** Поля ряда; прокручиваются вместе с ним. */
+  contentContainerStyle?: object
+  style?: object
+}
+export const PersonalizationReviewPhotos: ComponentType<PersonalizationReviewPhotosProps>
+
+/**
+ * Просмотр фото отзыва на весь экран (нативная Modal): чёрный в обеих схемах, фото листаются.
+ * Открытием владеет хост.
+ */
+export interface PersonalizationReviewPhotoViewerProps {
+  visible?: boolean
+  photos?: object[]
+  /** С какого фото открыть; новое значение при открытом просмотре листает к нему. */
+  selectedIndex?: number
+  onIndexChange?: (index: number) => void
+  /** Кнопка удаления; новый список даёт хост. Без него кнопки нет. */
+  onRemove?: (index: number) => void
+  /** «Назад», системное «назад» или опустевший список. */
+  onClose?: () => void
+  /** Свои отступы безопасной зоны; без них — системные. */
+  insets?: { top?: number; bottom?: number }
+  /** Подписи для скринридера: «Back», «Remove photo», «Photo 2 of 5» (номер с единицы). */
+  backLabel?: string
+  removeLabel?: string
+  photoLabel?: (number: number, count: number) => string
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+}
+export const PersonalizationReviewPhotoViewer: ComponentType<PersonalizationReviewPhotoViewerProps>
+
+/** Раздел отзыва: «Достоинства», «Недостатки», «Комментарий»… */
+export interface PersonalizationReviewSection {
+  title?: string
+  text?: string
+}
+
+/** Общее у отзывов: оценка, рекомендация, разделы и фото. Любая часть не обязательна. */
+export interface PersonalizationReviewContentProps {
+  /** 0…5 целыми звёздами; не задан — звёзд нет. */
+  rating?: number
+  recommendation?: string
+  sections?: PersonalizationReviewSection[]
+  photos?: object[]
+  onPhotoPress?: (index: number) => void
+  /** Подпись звёзд для скринридера, по умолчанию «N/5». */
+  ratingLabel?: string
+  /** Подпись фото для скринридера (номер с единицы), по умолчанию «Photo 2 of 5». */
+  photoLabel?: (number: number, count: number) => string
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+
+/** Свой отзыв: товар, звёзды с датой, рекомендация, разделы и фото. */
+export interface PersonalizationUserReviewProps extends PersonalizationReviewContentProps {
+  product?: { source?: object; brand?: string; name: string }
+  date?: string
+  /** Через черту после даты; без него черты нет. */
+  time?: string
+  onProductPress?: () => void
+}
+export const PersonalizationUserReview: ComponentType<PersonalizationUserReviewProps>
+
+/** Чужой отзыв о товаре: автор с датой, звёзды, рекомендация, разделы и фото. */
+export interface PersonalizationProductReviewProps extends PersonalizationReviewContentProps {
+  author: string
+  avatar?: PersonalizationAvatarContent
+  date?: string
+}
+export const PersonalizationProductReview: ComponentType<PersonalizationProductReviewProps>
+
+/** Общая оценка товара: число 60/64, звёзды MD и число отзывов. */
+export interface PersonalizationRatingSummaryProps {
+  /** Отформатированная оценка, например «4.9». */
+  value: string
+  /** Оценка числом для звёзд; без неё — число из `value`. */
+  rating?: number
+  /** Например «12 отзывов». */
+  countText?: string
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationRatingSummary: ComponentType<PersonalizationRatingSummaryProps>
+
+/** Сколько отзывов с каждой оценкой: пять строк от 5 звёзд до 1. */
+export interface PersonalizationRatingBarsProps {
+  /** `[5★, 4★, 3★, 2★, 1★]`; доля строки — число к сумме. */
+  counts?: number[]
+  onRowPress?: (stars: number) => void
+  /** Подпись строки для скринридера, по умолчанию «5 stars, 11 reviews». */
+  rowLabel?: (stars: number, count: number) => string
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationRatingBars: ComponentType<PersonalizationRatingBarsProps>
 
 // --- Сторис V2: визуальные компоненты -------------------------------------------------------------
 
@@ -960,7 +1695,7 @@ export type PersonalizationRecommenderBlockSource =
       locations?: undefined
     }
 
-export interface PersonalizationRecommenderBlockOptions {
+export interface PersonalizationRecommenderBlockOptions extends PersonalizationFavoritesProps {
   /** Явный инстанс; иначе резолв по shopId через фасад. */
   sdk?: unknown
   /** Магазин при нескольких зарегистрированных; без него — единственный. */
@@ -1032,6 +1767,8 @@ export interface PersonalizationInstantSearchFieldProps {
   showImages?: boolean
   locations?: string
   placeholder?: string
+  /** The field takes the focus (and the keyboard) as soon as it appears. `false` by default. */
+  autoFocus?: boolean
   cancelText?: string
   recentLabel?: string
   clearText?: string
@@ -1049,7 +1786,7 @@ export interface PersonalizationInstantSearchFieldProps {
 export const PersonalizationInstantSearchField: ComponentType<PersonalizationInstantSearchFieldProps>
 
 /** Общее у экранов выдачи — поиска и категории: инстанс, запрос, вид, колбэки и тексты. */
-export interface PersonalizationResultsScreenOptions {
+export interface PersonalizationResultsScreenOptions extends PersonalizationFavoritesProps<PersonalizationSearchProduct> {
   sdk?: unknown
   shopId?: string
   pageSize?: number
@@ -1141,6 +1878,10 @@ export interface PersonalizationCategoryScreenProps extends PersonalizationResul
   categoryId: string
   /** Название в заголовке; задаёт хост. */
   title?: string
+  /** Стрелка «вниз» у названия: список подкатегорий показывает хост. Без него стрелки нет. */
+  onSubcategories?: () => void
+  /** Подпись стрелки для скринридера, по умолчанию «Subcategories». */
+  subcategoriesLabel?: string
   /** По умолчанию нет: число товаров — «N products». */
   foundPrefix?: string
   /** По умолчанию "products". */

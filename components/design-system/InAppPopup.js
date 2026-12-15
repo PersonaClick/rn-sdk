@@ -5,6 +5,7 @@ import { PERSONALIZATION_SPACING } from '../../constants/spacing.constants'
 import { PERSONALIZATION_ELEVATION } from '../../constants/elevation.constants'
 import { PERSONALIZATION_ICONS } from '../../constants/icons.constants'
 import Button from './Button'
+import TintedIconButton from './TintedIconButton'
 
 /**
  * InAppPopup — карточка с картинкой, заголовком, текстом и кнопками.
@@ -24,10 +25,15 @@ import Button from './Button'
  * содержимого в правом верхнем углу, на отступе попапа. Над фотографией макет рисует его в
  * тёмном варианте (белая иконка на белой подложке 5%), но на светлом фото — а фото товара
  * почти всегда на белом — такой крестик пропадает. Поэтому крестик везде обычный вторичный
- * и лежит на круге цвета карточки: на любом фото виден либо круг, либо иконка.
+ * и лежит на круге цвета карточки: на любом фото виден либо круг, либо иконка. Иконка — cross-large
+ * Text/Secondary, как в Button/Close button (469:2689); для скринридера — `closeText` или «Close».
  * Текстовая кнопка закрытия (`closeText`) в макете не нарисована — её даёт админка
  * отдельным тумблером рядом с кнопкой действия, поэтому она здесь вторичной кнопкой
  * под основной. Пустой текст — кнопки нет, остаётся один крестик.
+ *
+ * Вид «иконка» без `icon` хоста рисует check-shield Semantic/Success (100 у модалки, 120 у
+ * полноэкранного): через `renderIcon`, а без него — PNG из пакета, окрашенный tintColor. Иконка хоста
+ * главнее и рисуется со своими цветами.
  *
  * Поля и зазор между блоками — семантические отступы Padding/Gap Modal (20) и
  * Padding/Gap Full Screen (24), скругление модалки — радиус Modal, фон — Background/Card,
@@ -58,6 +64,7 @@ export default function InAppPopup({
   const { colors } = theme
 
   const modal = presentation === 'modal'
+  const iconSide = modal ? 100 : 120
   const overImage = view === 'imageBackground'
   const centred = view === 'text' || view === 'icon'
   const pad = modal ? PERSONALIZATION_SPACING.paddingModal : PERSONALIZATION_SPACING.paddingFullScreen
@@ -125,11 +132,12 @@ export default function InAppPopup({
   // тёмного варианта из макета (см. описание компонента).
   const closeIcon = (
     <View style={[styles.closeBacking, { backgroundColor: colors.backgroundCard }]}>
-      <Button
-        size="md"
+      <TintedIconButton
+        icon={PERSONALIZATION_ICONS.crossLarge}
+        color={colors.textSecondary}
         view="secondary"
         rounded
-        iconStart={PERSONALIZATION_ICONS.crossLarge}
+        label={hasClose ? closeText : CLOSE_LABEL}
         renderIcon={renderIcon}
         onPress={onClose}
         style={styles.closeButton}
@@ -179,9 +187,19 @@ export default function InAppPopup({
     content = (
       <View style={{ flex: 1, padding: pad, gap: gapSection }}>
         <View style={styles.centreSlot}>
-          {view === 'icon' && icon ? (
-            <View style={[styles.icon, { width: modal ? 100 : 120, height: modal ? 100 : 120 }]}>
-              {icon}
+          {view === 'icon' ? (
+            <View style={[styles.icon, { width: iconSide, height: iconSide }]}>
+              {icon != null
+                ? icon
+                : renderIcon
+                  ? renderIcon(PERSONALIZATION_ICONS.checkShield, colors.semanticSuccess, iconSide)
+                  : (
+                    <Image
+                      source={CHECK_SHIELD}
+                      resizeMode="contain"
+                      style={{ width: iconSide, height: iconSide, tintColor: colors.semanticSuccess }}
+                    />
+                  )}
             </View>
           ) : null}
           {textBlock}
@@ -201,6 +219,10 @@ export default function InAppPopup({
     </View>
   )
 }
+
+const CLOSE_LABEL = 'Close'
+/** check-shield вида «иконка» без renderIcon: чёрный с альфой, цвет даёт tintColor. */
+const CHECK_SHIELD = require('../../assets/personalization-check-shield.png')
 
 const styles = StyleSheet.create({
   shell: { flex: 1 },

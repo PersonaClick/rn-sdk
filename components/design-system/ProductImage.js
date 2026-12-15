@@ -6,7 +6,8 @@ import { usePersonalizationTheme } from '../../theme/personalization-theme'
  * ProductImage — изображение товара с фиксированной пропорцией.
  *
  * Источник: Figma Mobile SDK UI Kit, секция Image (88:93), фрейм Product (88:94):
- * три пропорции — 1:1, 4:3, 3:4. Ширину задаёт разметка, высота считается сама.
+ * три пропорции — 1:1, 4:3, 3:4. Ширину задаёт разметка, высота считается сама. Скругление по
+ * умолчанию 12 (Button LG), картинка обрезается по нему; свой радиус — стилем.
  *
  * Картинку грузит штатный Image по source. До загрузки виден плейсхолдер цвета
  * Background/Card — в макете заливка плейсхолдера к переменной не привязана,
@@ -19,11 +20,16 @@ import { usePersonalizationTheme } from '../../theme/personalization-theme'
  * @param {{ source?: object, aspect?: 'square'|'landscape'|'portrait', style?: object }} props
  */
 export default function ProductImage({ source, aspect = 'square', style }) {
-  const { colors } = usePersonalizationTheme()
+  const { colors, radius } = usePersonalizationTheme()
   // Заглушка до загрузки. В макете она нетокенный серый, здесь — Neutral 50:
   // полупрозрачная, поэтому видна и на карточке, и прямо на фоне экрана.
   return (
-    <View style={[{ aspectRatio: ASPECT[aspect] || 1, backgroundColor: colors.neutral50 }, style]}>
+    <View
+      style={[
+        { aspectRatio: ASPECT[aspect] || 1, backgroundColor: colors.neutral50, borderRadius: radius.buttonLg, overflow: 'hidden' },
+        style,
+      ]}
+    >
       {source ? <Image source={source} style={styles.image} resizeMode="cover" /> : null}
     </View>
   )

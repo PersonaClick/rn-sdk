@@ -9,8 +9,8 @@ import { PERSONALIZATION_ICONS } from '../../constants/icons.constants'
  * Источник: Figma Mobile SDK UI Kit, секция Card — Product (151:4003) и Category
  * (151:4011), у обоих варианты Image и Text. Строка с картинкой 40x40 и двумя
  * строками текста (у товара цена, у категории родительская категория), либо одна
- * строка текста. У категории справа шеврон. Шаг между картинкой и текстом 10 —
- * значения нет в шкале отступов, взято из макета как есть.
+ * строка текста. У категории справа шеврон. Картинка скруглена на 12 (Button LG). Шаг между
+ * картинкой и текстом 10 — значения нет в шкале отступов, взято из макета как есть.
  *
  * highlight выделяет совпадение с запросом полужирным, как в макете подсказок.
  *
@@ -44,7 +44,7 @@ export default function SuggestionRow({
       style={[styles.row, { alignItems: category ? 'center' : 'flex-start' }, style]}
     >
       {showImage ? (
-        <View style={[styles.image, { backgroundColor: colors.neutral50 }]}>
+        <View style={[styles.image, styles.frame, { borderRadius: theme.radius.buttonLg, backgroundColor: colors.neutral50 }]}>
           {source ? <Image source={source} style={styles.image} resizeMode="cover" /> : null}
         </View>
       ) : null}
@@ -90,6 +90,7 @@ function splitHighlight(title, highlight) {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10 },
   image: { width: 40, height: 40 },
+  frame: { overflow: 'hidden' },
   column: { flex: 1 },
   chevron: { width: 24, height: 24 },
 })

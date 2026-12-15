@@ -45,7 +45,8 @@ function readyInstance(shopId) {
  *
  * Нажатие на товар (`onProductPress`) и на кнопку карточки (`actionText`, `onProductAction`) у
  * блока с `code` сначала запоминает источник `dynamic` с кодом (`trackSource`), потом отдаёт
- * товар кита хосту; у коллекции источник не ставится.
+ * товар кита хосту; у коллекции источник не ставится. Сердца карточек (`favoriteIds`,
+ * `onFavoriteChange`) — дело хоста: источник они не ставят.
  *
  * Инстанс SDK: `sdk` явно, иначе `shopId` выбирает магазин при нескольких зарегистрированных;
  * без него берётся единственный (резолв — `awaitInstance` фасада). Несколько магазинов без
@@ -74,6 +75,9 @@ function RecommenderBlock(
     showRating = false,
     onProductPress,
     onProductAction,
+    favoriteIds,
+    onFavoriteChange,
+    favoriteLabel,
     onLoaded,
     onError,
     renderIcon,
@@ -177,6 +181,9 @@ function RecommenderBlock(
         showDots={showDots}
         onProductPress={onProductPress ? productPressed : undefined}
         onProductAction={onProductAction ? productAction : undefined}
+        favoriteIds={favoriteIds}
+        onFavoriteChange={onFavoriteChange}
+        favoriteLabel={favoriteLabel}
         renderIcon={renderIcon}
       />
     </Animated.View>

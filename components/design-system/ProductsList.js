@@ -1,6 +1,7 @@
-import React, { useCallback, useRef } from 'react'
+import React, { useCallback, useMemo, useRef } from 'react'
 import { View, FlatList, StyleSheet } from 'react-native'
 import ProductCard from './ProductCard'
+import { favoriteIdSet } from './favoriteSupport'
 
 /**
  * ProductsList — лента, плитка и список карточек товара на одном FlatList.
@@ -15,10 +16,14 @@ import ProductCard from './ProductCard'
  * интегратором. Виджеты с данными собирают его из товара API одним маппером
  * (widgets/productSupport).
  *
+ * Сердца на карточках — с `onFavoriteChange`; отмечены товары из `favoriteIds`. Набором владеет хост.
+ *
  * @param {{ layout?: 'carousel'|'grid'|'list', products: Array<object>,
  *           imageAspect?: 'square'|'landscape'|'portrait', showRating?: boolean,
  *           onProductAction?: (product: object) => void,
  *           onProductPress?: (product: object) => void,
+ *           favoriteIds?: Iterable<string>, onFavoriteChange?: (product: object, isFavorite: boolean) => void,
+ *           favoriteLabel?: string,
  *           onFirstVisibleChanged?: (index: number) => void,
  *           renderIcon?: (svg: string, color: string, size: number) => React.ReactNode,
  *           contentContainerStyle?: object, style?: object }} props
@@ -30,11 +35,15 @@ export default function ProductsList({
   showRating = true,
   onProductAction,
   onProductPress,
+  favoriteIds,
+  onFavoriteChange,
+  favoriteLabel,
   onFirstVisibleChanged,
   renderIcon,
   contentContainerStyle,
   style,
 }) {
+  const favorites = useMemo(() => favoriteIdSet(favoriteIds), [favoriteIds])
   const lastFirst = useRef(-1)
   const onViewableItemsChanged = useRef(({ viewableItems }) => {
     const first = viewableItems.length ? viewableItems[0].index : -1
@@ -61,11 +70,14 @@ export default function ProductsList({
           actionText={item.actionText}
           onAction={onProductAction ? () => onProductAction(item) : undefined}
           onPress={onProductPress ? () => onProductPress(item) : undefined}
+          isFavorite={favorites.has(String(item.id))}
+          onFavoriteChange={onFavoriteChange ? (isFavorite) => onFavoriteChange(item, isFavorite) : undefined}
+          favoriteLabel={favoriteLabel}
           renderIcon={renderIcon}
         />
       </View>
     ),
-    [layout, imageAspect, showRating, onProductAction, onProductPress, renderIcon]
+    [layout, imageAspect, showRating, onProductAction, onProductPress, favorites, onFavoriteChange, favoriteLabel, renderIcon]
   )
 
   const carousel = layout === 'carousel'

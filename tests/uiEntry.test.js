@@ -31,4 +31,20 @@ describe('UI kit entry', () => {
       expect({ name, root: root[name], personaClick: root.default[name] }).toEqual({ name, root: undefined, personaClick: undefined })
     })
   })
+
+  test('the typings declare exactly what the kit exports', () => {
+    const typings = fs.readFileSync(path.join(__dirname, '..', 'ui.d.ts'), 'utf8')
+    const declared = [...typings.matchAll(/^export (?:const|function) (\w+)/gm)].map((match) => match[1])
+    expect([...new Set(declared)].sort()).toEqual(Object.keys(ui).sort())
+  })
+
+  test('the base components are part of the kit', () => {
+    ;[
+      'Toggle', 'Radio', 'RadioWithLabel', 'RadioGroup', 'FieldLabel', 'FieldMessage', 'InputField', 'HeartBadge', 'RatingFull', 'ReviewStars',
+      'Status', 'Avatar', 'Dropdown', 'Drawer', 'Header', 'ProgressBar', 'State', 'MenuItem', 'PageTitle', 'SectionTitle',
+      'MessageDate', 'ModalBar', 'AlertBar', 'CartItem', 'OrderProduct', 'OrderCard', 'ProfileCard', 'MessageGroup', 'Message',
+      'CategoryCard', 'CartBar', 'ProductGallery', 'ReviewedProduct', 'ReviewPhotos', 'ReviewPhotoViewer', 'UserReview',
+      'ProductReview', 'RatingSummary', 'RatingBars',
+    ].forEach((name) => expect({ name, type: typeof ui[`Personalization${name}`] }).toEqual({ name, type: 'function' }))
+  })
 })
