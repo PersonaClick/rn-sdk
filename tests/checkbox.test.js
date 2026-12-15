@@ -1,4 +1,5 @@
-import { checkboxColors } from '../components/design-system/Checkbox'
+import { checkboxA11yState, checkboxColors } from '../components/design-system/Checkbox'
+import { controlLabelColor, controlLabelStyle } from '../components/design-system/CheckboxWithLabel'
 import { PERSONALIZATION_COLORS } from '../constants/colors.constants'
 
 // The kit checkbox's colors, without rendering: theme tokens unless the host passes its own.
@@ -14,7 +15,7 @@ describe('Checkbox — colors', () => {
     })
     expect(checkboxColors(colors, { disabled: true })).toEqual({
       checked: colors.buttonPrimaryDisabled,
-      check: colors.textLightPrimary,
+      check: colors.textLightHint,
       unchecked: colors.backgroundInputDisabled,
       border: colors.lineInput,
     })
@@ -41,5 +42,27 @@ describe('Checkbox — colors', () => {
       unchecked: colors.backgroundInput,
       border: colors.lineInput,
     })
+  })
+})
+
+describe('Checkbox — for the screen reader', () => {
+  test('an indeterminate one is mixed, a disabled one says so', () => {
+    expect(checkboxA11yState('unchecked')).toEqual({ checked: false, disabled: false })
+    expect(checkboxA11yState('checked', true)).toEqual({ checked: true, disabled: true })
+    expect(checkboxA11yState('indeterminate')).toEqual({ checked: 'mixed', disabled: false })
+  })
+})
+
+describe('Checkbox with label — the label', () => {
+  test('MD is 16/20, SM 14/20, an unknown size is MD', () => {
+    expect(controlLabelStyle('md')).toEqual({ fontSize: 16, lineHeight: 20, fontWeight: '400' })
+    expect(controlLabelStyle('sm')).toEqual({ fontSize: 14, lineHeight: 20, fontWeight: '400' })
+    expect(controlLabelStyle(undefined)).toEqual(controlLabelStyle('md'))
+  })
+
+  test.each(['light', 'dark'])('Text/Primary, disabled Text/Hint in %s', (scheme) => {
+    const colors = PERSONALIZATION_COLORS[scheme]
+    expect(controlLabelColor(colors, false)).toBe(colors.textPrimary)
+    expect(controlLabelColor(colors, true)).toBe(colors.textHint)
   })
 })

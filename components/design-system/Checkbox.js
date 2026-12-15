@@ -13,15 +13,21 @@ import { usePersonalizationTheme } from '../../theme/personalization-theme'
  * отрезка собраны из повёрнутых прямоугольников: длины и углы посчитаны из
  * исходных координат (5.30 под 45° и 8.84 под -45°), а не подобраны на глаз.
  *
+ * Disabled: заливка Input Disabled (пустой) или Button/Primary Disabled (отмеченный), галка и
+ * черта — Text/Light Hint.
+ *
  * Цвета по умолчанию — токены кита (следуют схеме). Хост, который рисует чекбокс в своих
  * цветах (форма попапа), передаёт `checkedColor` (заливка отмеченного), `checkColor` (галка и
  * черта), `uncheckedColor` (заливка пустого) и `borderColor` (рамка пустого); заданный цвет
  * заменяет свой токен, кроме заливки disabled — она всегда из токенов кита; незаданный
  * остаётся токеном.
  *
+ * Для скринридера — чекбокс со своим состоянием; подпись даёт хост (`accessibilityLabel`).
+ *
  * @param {{ state?: 'unchecked'|'checked'|'indeterminate', disabled?: boolean,
  *           onChange?: (next: string) => void, checkedColor?: string, checkColor?: string,
- *           uncheckedColor?: string, borderColor?: string, style?: object }} props
+ *           uncheckedColor?: string, borderColor?: string, accessibilityLabel?: string,
+ *           style?: object }} props
  */
 export default function Checkbox({
   state = 'unchecked',
@@ -31,14 +37,16 @@ export default function Checkbox({
   checkColor,
   uncheckedColor,
   borderColor,
+  accessibilityLabel,
   style,
 }) {
   const theme = usePersonalizationTheme()
   const filled = state !== 'unchecked'
   const paint = checkboxColors(theme.colors, { disabled, checkedColor, checkColor, uncheckedColor, borderColor })
 
-  const box = (
+  const box = (a11y) => (
     <View
+      {...a11y}
       style={[
         styles.box,
         { borderRadius: theme.radius.sm },
@@ -60,14 +68,33 @@ export default function Checkbox({
     </View>
   )
 
-  if (disabled || typeof onChange !== 'function') return box
+  const a11y = {
+    accessibilityRole: 'checkbox',
+    accessibilityState: checkboxA11yState(state, disabled),
+    accessibilityLabel,
+  }
+  // Только рисунок (внутри строки с подписью) скринридеру не виден: состояние говорит строка.
+  if (typeof onChange !== 'function') return box(accessibilityLabel ? { accessible: true, ...a11y } : undefined)
+  if (disabled) return box({ accessible: true, ...a11y })
 
   return (
-    <Pressable onPress={() => onChange(state === 'checked' ? 'unchecked' : 'checked')} hitSlop={8}>
-      {box}
+    <Pressable
+      onPress={() => onChange(state === 'checked' ? 'unchecked' : 'checked')}
+      hitSlop={CHECKBOX_HIT_SLOP}
+      {...a11y}
+    >
+      {box()}
     </Pressable>
   )
 }
+
+/** Состояние чекбокса для скринридера: неопределённый — `mixed`. */
+export function checkboxA11yState(state, disabled = false) {
+  return { checked: state === 'indeterminate' ? 'mixed' : state === 'checked', disabled }
+}
+
+/** Касание 44x44 вокруг бокса 20x20. */
+const CHECKBOX_HIT_SLOP = 12
 
 /**
  * Цвета чекбокса: заданные хостом, иначе токены кита из `colors` (уже под схему); заливка
@@ -78,7 +105,7 @@ export default function Checkbox({
 export function checkboxColors(colors, { disabled = false, checkedColor, checkColor, uncheckedColor, borderColor } = {}) {
   return {
     checked: disabled ? colors.buttonPrimaryDisabled : checkedColor || colors.buttonPrimary,
-    check: checkColor || colors.textLightPrimary,
+    check: checkColor || (disabled ? colors.textLightHint : colors.textLightPrimary),
     unchecked: disabled ? colors.backgroundInputDisabled : uncheckedColor || colors.backgroundInput,
     border: borderColor || colors.lineInput,
   }

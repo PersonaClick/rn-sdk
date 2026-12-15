@@ -98,7 +98,7 @@ export default function LoyaltyCard({
   const content = contentColor || colors.textPrimary
   const label = [
     styles.label,
-    { fontFamily: fontFor(theme, '600'), color: content },
+    { fontFamily: fontFor(theme, '400'), color: content },
   ]
   const regular = { fontFamily: fontFor(theme, '400'), color: content }
 
@@ -330,12 +330,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: PERSONALIZATION_SPACING.xl,
+    // Между логотипом и балансом — Gap Modal, как между полями Info.
+    gap: PERSONALIZATION_SPACING.gapModal,
   },
   logo: { height: LOGO_HEIGHT, flexShrink: 0 },
   balance: { flex: 1, alignItems: 'flex-end' },
   end: { textAlign: 'right' },
-  // Подписи: 11/14, 600, разрядка +0.04 em, верхний регистр. Кегли вне шкалы, стиль задан здесь.
-  label: { fontSize: 11, lineHeight: 14, fontWeight: '600', letterSpacing: 11 * 0.04 },
+  // Подписи: 11/14 Regular (Wallet/Label 559:8973), разрядка +0.04 em, верхний регистр. Кегли вне
+  // шкалы, стиль задан здесь.
+  label: { fontSize: 11, lineHeight: 14, fontWeight: '400', letterSpacing: 11 * 0.04 },
   // Значения: 400 и разрядка −0.05 em; у RN разрядка в единицах кегля, не в em.
   balanceValue: { fontSize: 24, lineHeight: 24, fontWeight: '400', letterSpacing: -24 * 0.05 },
   fieldValue: { fontSize: 28, lineHeight: 32, fontWeight: '400', letterSpacing: -28 * 0.05 },

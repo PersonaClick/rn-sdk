@@ -18,9 +18,15 @@ import { usePersonalizationTheme } from '../../theme/personalization-theme'
  * макете устроен крестик Close (секция Button) — кнопка MD Secondary, у которой радиус
  * переопределён на Rounded.
  *
+ * Кнопка-иконка квадратная: LG — 48, MD — 40, SM — 32 (иконка 20 по центру).
+ *
+ * Для скринридера — кнопка; у кнопки-иконки подпись даёт хост (`accessibilityLabel`). Роль,
+ * состояние и поле касания — для кнопок внутри компонентов кита (сердце, «удалить»).
+ *
  * @param {{ label?: string, size?: 'lg'|'md'|'sm', view?: 'primary'|'secondary'|'ghost',
  *           disabled?: boolean, onPress?: Function, iconStart?: string, iconEnd?: string,
- *           onDark?: boolean, rounded?: boolean,
+ *           onDark?: boolean, rounded?: boolean, accessibilityLabel?: string,
+ *           accessibilityRole?: string, accessibilityState?: object, hitSlop?: number|object,
  *           renderIcon?: (svg: string, color: string, size: number) => React.ReactNode,
  *           style?: object }} props
  */
@@ -35,11 +41,15 @@ export default function Button({
   renderIcon,
   onDark = false,
   rounded = false,
+  accessibilityLabel,
+  accessibilityRole = 'button',
+  accessibilityState,
+  hitSlop,
   style,
 }) {
   const theme = usePersonalizationTheme()
   const { colors } = theme
-  const metrics = SIZES[size] || SIZES.lg
+  const metrics = BUTTON_SIZES[size] || BUTTON_SIZES.lg
   const textStyle = metrics.lineHeight
     ? { ...theme.typography[metrics.typography], lineHeight: metrics.lineHeight }
     : theme.typography[metrics.typography]
@@ -74,14 +84,15 @@ export default function Button({
     return colors.backgroundTransparent
   }
 
-  // Кнопка-иконка: по вертикали как у текстовой, по горизонтали своё — 12/8/4.
+  // Кнопка-иконка: отступ со всех сторон один — 8/8/4; у SM сторона не меньше 32, и иконка встаёт
+  // по центру.
   const padding = hasText
     ? {
         paddingVertical: metrics.paddingVertical,
         paddingLeft: iconStart ? metrics.paddingNarrow : metrics.paddingWide,
         paddingRight: iconEnd ? metrics.paddingNarrow : metrics.paddingWide,
       }
-    : { paddingVertical: metrics.paddingVertical, paddingHorizontal: metrics.paddingIconOnly }
+    : { padding: metrics.paddingIconOnly, minWidth: metrics.iconOnlySide, minHeight: metrics.iconOnlySide }
 
   // Место под иконку занимается всегда: без renderIcon она не рисуется,
   // но отступы и ширина кнопки остаются как в макете.
@@ -96,6 +107,10 @@ export default function Button({
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      hitSlop={hitSlop}
+      accessibilityRole={accessibilityRole}
+      accessibilityState={accessibilityState}
+      accessibilityLabel={accessibilityLabel}
       style={({ pressed }) => [
         styles.container,
         padding,
@@ -117,12 +132,13 @@ export default function Button({
 
 // Таблица статическая: из темы берутся только ключи, иначе она бы читала тему
 // на уровне модуля, где её ещё нет.
-const SIZES = {
+export const BUTTON_SIZES = {
   lg: {
     typography: 'xlEmphasized',
     radius: 'buttonLg',
     paddingVertical: 8,
-    paddingIconOnly: 12,
+    paddingIconOnly: 8,
+    iconOnlySide: 48,
     paddingWide: 24,
     paddingNarrow: 16,
     iconSize: 32,
@@ -132,6 +148,7 @@ const SIZES = {
     radius: 'buttonMd',
     paddingVertical: 8,
     paddingIconOnly: 8,
+    iconOnlySide: 40,
     paddingWide: 16,
     paddingNarrow: 12,
     iconSize: 24,
@@ -144,6 +161,7 @@ const SIZES = {
     radius: 'buttonSm',
     paddingVertical: 4,
     paddingIconOnly: 4,
+    iconOnlySide: 32,
     paddingWide: 12,
     paddingNarrow: 8,
     iconSize: 20,

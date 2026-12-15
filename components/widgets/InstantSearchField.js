@@ -26,12 +26,14 @@ import { toPersonalizationProduct } from './productSupport'
  * отдаёт объект хосту; отправка кладёт фразу в историю и вызывает `onSubmit` — экран полной
  * выдачи открывает хост, событие `search` трекает SearchResultsScreen.
  *
+ * `autoFocus` — поле берёт фокус (и клавиатуру), как только появилось; по умолчанию нет.
+ *
  * @param {{ sdk?: object, shopId?: string, debounce?: number, minChars?: number,
  *           productsLimit?: number, categoriesLimit?: number, suggestionsLimit?: number,
  *           recentLimit?: number, recentCollapsed?: number,
  *           showRecent?: boolean, showSuggestions?: boolean, showCategories?: boolean,
  *           showProducts?: boolean, showImages?: boolean, locations?: string,
- *           placeholder?: string, cancelText?: string, recentLabel?: string, clearText?: string,
+ *           placeholder?: string, autoFocus?: boolean, cancelText?: string, recentLabel?: string, clearText?: string,
  *           moreText?: string, categoriesLabel?: string, productsLabel?: string,
  *           onSubmit?: (query: string) => void, onCancel?: Function,
  *           onProductPress?: (product: object) => void,
@@ -57,6 +59,7 @@ export default function InstantSearchField({
   showImages = true,
   locations,
   placeholder,
+  autoFocus = false,
   cancelText,
   recentLabel,
   clearText,
@@ -205,6 +208,7 @@ export default function InstantSearchField({
   return (
     <InstantSearch
       query={query}
+      autoFocus={autoFocus}
       placeholder={placeholder}
       cancelText={cancelText}
       onCancel={onCancel}

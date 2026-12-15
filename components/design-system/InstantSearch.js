@@ -25,7 +25,9 @@ import SuggestionRow from './SuggestionRow'
  *
  * Подсказка: { id, title, subtitle?, source? } — subtitle у товара цена, у категории родитель.
  *
- * @param {{ query?: string, placeholder?: string, cancelText?: string,
+ * `autoFocus` — поле берёт фокус (и клавиатуру), как только появилось.
+ *
+ * @param {{ query?: string, autoFocus?: boolean, placeholder?: string, cancelText?: string,
  *           onCancel?: Function, onQueryChange?: (text: string) => void, onSubmit?: (text: string) => void,
  *           recentLabel?: string, clearText?: string, onClearRecent?: Function,
  *           recentSearches?: string[], moreText?: string, onMoreRecent?: Function,
@@ -38,6 +40,7 @@ import SuggestionRow from './SuggestionRow'
  */
 export default function InstantSearch({
   query = '',
+  autoFocus = false,
   placeholder,
   cancelText,
   onCancel,
@@ -94,6 +97,7 @@ export default function InstantSearch({
           // Крестик — тот же ввод пустой строки: хост сбрасывает запрос и выдачу одним путём.
           onClear={onQueryChange ? () => onQueryChange('') : undefined}
           onSubmitEditing={onSubmit ? () => onSubmit(query) : undefined}
+          autoFocus={autoFocus}
           renderIcon={renderIcon}
           style={styles.field}
         />

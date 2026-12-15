@@ -31,7 +31,11 @@ import {
  * первой страницы), `onProductTap(sdk, product)` — что сделать до `onProductPress` (источник
  * трекинга).
  *
- * Подписи вариантов фильтров и тегов — см. filterSections и appliedFilterTags.
+ * Сердца карточек — с `onFavoriteChange` (товар — сырой, как в `onProductPress`); отмечены товары
+ * из `favoriteIds`, набором владеет хост.
+ *
+ * Подписи вариантов фильтров и тегов — см. filterSections и appliedFilterTags. `titleStyle` — стиль
+ * заголовка от экрана (у категории снизу нет поля).
  *
  * Новая первая страница — новый источник, сортировка, фильтры или инстанс. Инстанс SDK: `sdk`
  * явно, иначе `shopId` (или единственный зарегистрированный) через `awaitInstance` фасада.
@@ -44,6 +48,7 @@ export default function ResultsScreen({
   createLoader,
   onProductTap,
   title,
+  titleStyle,
   pageSize = 20,
   sortBy = null,
   sortDir = null,
@@ -58,9 +63,14 @@ export default function ResultsScreen({
   layout: initialLayout = 'grid',
   imageAspect = 'square',
   onBack,
+  onSubcategories,
+  subcategoriesLabel,
   onSortPress,
   onProductPress,
   onProductAction,
+  favoriteIds,
+  onFavoriteChange,
+  favoriteLabel,
   onError,
   foundPrefix,
   foundSuffix,
@@ -176,6 +186,7 @@ export default function ResultsScreen({
 
   const header = (
     <SearchResultsTitle
+      style={[styles.header, titleStyle]}
       title={title}
       selectedViewIndex={layout === 'grid' ? 0 : 1}
       onViewChange={(index) => setLayout(index === 0 ? 'grid' : 'list')}
@@ -186,6 +197,8 @@ export default function ResultsScreen({
       showSortButton={showSort}
       results={{ prefix: foundPrefix, count: view.foundCount, suffix: foundSuffix }}
       filters={appliedTags}
+      onSubcategories={onSubcategories}
+      subcategoriesLabel={subcategoriesLabel}
       renderIcon={renderIcon}
     />
   )
@@ -214,6 +227,16 @@ export default function ResultsScreen({
         const product = findProduct(card)
         if (product && onProductAction) onProductAction(product)
       }}
+      favoriteIds={favoriteIds}
+      onFavoriteChange={
+        onFavoriteChange
+          ? (card, isFavorite) => {
+              const product = findProduct(card)
+              if (product) onFavoriteChange(product, isFavorite)
+            }
+          : undefined
+      }
+      favoriteLabel={favoriteLabel}
       renderIcon={renderIcon}
     />
   )
@@ -232,7 +255,7 @@ export default function ResultsScreen({
         onEndReached={endReached}
       />
       {filtersOpen ? (
-        <View style={[styles.overlay, styles.content, { backgroundColor: colors.backgroundGeneric }]}>
+        <View style={[styles.overlay, styles.filtersContent, { backgroundColor: colors.backgroundGeneric }]}>
           <Filters
             style={styles.filters}
             title={filtersTitle}
@@ -258,7 +281,11 @@ export default function ResultsScreen({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: 16 },
+  // Над заголовком поля нет (как в макете), по бокам и снизу 16.
+  content: { paddingHorizontal: 16, paddingBottom: 16 },
+  filtersContent: { padding: 16 },
+  // У заголовка свои поля 16: он во всю ширину экрана.
+  header: { marginHorizontal: -16 },
   overlay: { ...StyleSheet.absoluteFillObject },
   // Экран фильтров на всю высоту: заголовок и кнопки на месте, прокручиваются секции.
   filters: { flex: 1 },

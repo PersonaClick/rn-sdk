@@ -1,24 +1,47 @@
-import React, { useState } from 'react'
-import { View, Text, TextInput, Pressable, StyleSheet } from 'react-native'
+import React, { useEffect, useRef, useState } from 'react'
+import { View, Text, TextInput, Keyboard, Pressable, StyleSheet, useWindowDimensions } from 'react-native'
 import { fontFor, usePersonalizationTheme } from '../../theme/personalization-theme'
 import { PERSONALIZATION_ICONS } from '../../constants/icons.constants'
+import FieldLabel from './FieldLabel'
+import FieldMessage from './FieldMessage'
+import { canStepFieldNumber, parseFieldNumber, settleFieldNumber, stepFieldNumber } from './numberFieldSupport'
 
 /**
  * InputField — поле ввода дизайн-системы.
  *
  * Источник: Figma Mobile SDK UI Kit, секция Input (167:3746), фрейм Input Field (205:10194).
- * Матрица: 3 размера x 4 состояния x 3 типа.
+ * Матрица: 3 размера x 5 состояний x 5 типов.
  *
- * Состояния из макета не задаются снаружи, а выводятся из самого поля:
- * Default — пусто, Filled — есть текст, Focus — поле в фокусе, Disabled — disabled.
+ * Состояния из макета не задаются снаружи, а выводятся из самого поля: Default — пусто,
+ * Filled — есть текст, Focus — поле в фокусе, Disabled — disabled. Ошибку (Danger) задаёт хост:
+ * `danger` — рамка Semantic/Danger (и в фокусе), подпись и сообщение того же цвета. Выключенное
+ * поле ошибки не показывает.
+ *
+ * Типы: search — лупа и крестик очистки, input — текст, select — строка со стрелкой (список
+ * открывает хост), number — минус, значение по центру и плюс, password — скрытый ввод с глазом.
+ * У number нажатие на кнопку зовёт `onChangeText` со следующим значением и `onNumberChange` с ним
+ * же числом; шаг — `step`, границы — `min` и `max` (на границе кнопка выключена). Набранное руками
+ * приводится к границам и отдаётся в `onNumberChange`, когда ввод закончен. У password глаз открывает и прячет текст: пока
+ * текст открыт, иконка Text/Brand (в макете это состояние не нарисовано).
+ *
+ * `multiline` — многострочный ввод у типа input: не ниже двух с половиной строк, растёт до шести и
+ * дальше прокручивается внутри; текст сверху, «ввод» переносит строку.
+ *
+ * `label` — подпись над полем (FieldLabel), `message` — сообщение под ним (FieldMessage), того же
+ * размера. Если сообщение появляется по ходу ввода, у поля без подписи до этого передаётся пустая
+ * строка: с `undefined` обёртки нет, и её появление пересоздало бы поле.
  *
  * Иконки: React Native не рисует SVG сам, исходники отдаются через renderIcon
  * (например SvgXml из react-native-svg). Без него место под иконку сохраняется.
  *
  * @param {{ value?: string, placeholder?: string, size?: 'lg'|'md'|'sm',
- *           type?: 'search'|'input'|'select', disabled?: boolean,
+ *           type?: 'search'|'input'|'select'|'number'|'password', disabled?: boolean,
+ *           label?: string, message?: string, danger?: boolean, multiline?: boolean,
+ *           min?: number, max?: number, step?: number, onNumberChange?: (value: number) => void,
  *           onChangeText?: (text: string) => void, onSubmitEditing?: Function,
- *           onClear?: Function, onSelectPress?: Function,
+ *           onClear?: Function, onSelectPress?: Function, onBlur?: Function, autoFocus?: boolean,
+ *           clearLabel?: string, decrementLabel?: string, incrementLabel?: string,
+ *           showPasswordLabel?: string, hidePasswordLabel?: string, accessibilityLabel?: string,
  *           renderIcon?: (svg: string, color: string, size: number) => React.ReactNode,
  *           style?: object }} props
  */
@@ -28,114 +51,237 @@ export default function InputField({
   size = 'lg',
   type = 'search',
   disabled = false,
+  label,
+  message,
+  danger = false,
+  multiline = false,
+  min,
+  max,
+  step = 1,
+  onNumberChange,
   onChangeText,
   onSubmitEditing,
   onClear,
   onSelectPress,
+  onBlur,
+  autoFocus = false,
+  clearLabel = 'Clear',
+  decrementLabel = 'Decrease',
+  incrementLabel = 'Increase',
+  showPasswordLabel = 'Show password',
+  hidePasswordLabel = 'Hide password',
+  accessibilityLabel,
   renderIcon,
   style,
 }) {
   const theme = usePersonalizationTheme()
   const { colors } = theme
-  const metrics = SIZES[size] || SIZES.lg
+  const metrics = INPUT_FIELD_SIZES[size] || INPUT_FIELD_SIZES.lg
   const [focused, setFocused] = useState(false)
+  const [revealed, setRevealed] = useState(false)
 
   const filled = typeof value === 'string' && value.length > 0
-  const foreground = filled && !disabled ? colors.textPrimary : colors.textHint
+  const paint = inputFieldColors(colors, { filled, focused, danger, disabled })
+  const text = [metrics.text, styles.field, { fontFamily: fontFor(theme, '400'), color: paint.value }]
+  const spoken = accessibilityLabel || label || undefined
 
-  // Крестик — это очистка, поэтому он появляется только когда есть что чистить.
-  const endIcon =
-    type === 'select'
-      ? PERSONALIZATION_ICONS.angleDown
-      : type === 'search' && filled && !disabled
-        ? PERSONALIZATION_ICONS.cross
-        : null
-
-  // Рамка добавляется к размеру сверх отступов, поэтому отступ уменьшен на её толщину:
-  // иначе поле выходит на 2px выше макета.
-  const pv = metrics.paddingVertical - BORDER
-  const horizontal =
-    type === 'search'
-      ? { paddingLeft: pv, paddingRight: pv }
-      : type === 'input'
-        ? {
-            paddingLeft: metrics.paddingInput - BORDER,
-            paddingRight: metrics.paddingInput - BORDER,
-          }
-        : { paddingLeft: metrics.paddingSelectStart - BORDER, paddingRight: pv }
-
-  // У select тело лежит в Pressable, и стиль хоста (например flex: 1 в ряду) должен
-  // попасть на обёртку: иначе она не растянется, а текст внутри схлопнется в ноль.
+  const number = type === 'number'
+  const password = type === 'password'
   const select = type === 'select'
+  const lines = multiline && type === 'input'
+  const { fontScale } = useWindowDimensions()
+  const limits = { min, max, step }
+  const wrapped = label != null || message != null
+
+  const emitNumber = (next) => {
+    if (onChangeText) onChangeText(String(next))
+    if (onNumberChange) onNumberChange(next)
+  }
+
+  /** Иконка-кнопка внутри поля: нарисована 32 или 24, касание — 44. */
+  const iconButton = (svg, color, onPress, props) => (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      hitSlop={Math.max(0, (TOUCH_TARGET - metrics.iconSize) / 2)}
+      style={{ width: metrics.iconSize, height: metrics.iconSize }}
+      {...props}
+    >
+      {renderIcon ? renderIcon(svg, color, metrics.iconSize) : null}
+    </Pressable>
+  )
+
+  const stepButton = (direction) => {
+    const off = disabled || !canStepFieldNumber(value, direction, limits)
+    return iconButton(
+      direction < 0 ? PERSONALIZATION_ICONS.minusLarge : PERSONALIZATION_ICONS.plusLarge,
+      off ? colors.textHint : colors.textSecondary,
+      () => emitNumber(stepFieldNumber(value, direction, limits)),
+      { disabled: off, accessibilityLabel: direction < 0 ? decrementLabel : incrementLabel },
+    )
+  }
+
+  // Набранное руками число приводится к границам, когда ввод закончен: посреди ввода «1» из «12»
+  // ещё может быть меньше минимума.
+  const input = useRef(null)
+  const typedFrom = useRef(value)
+  const settle = () => {
+    const settled = settleFieldNumber(value, limits)
+    const typed = parseFieldNumber(value)
+    if (settled !== null) emitNumber(settled)
+    else if (onNumberChange && typed !== null && value !== typedFrom.current) onNumberChange(typed)
+  }
+
+  // «Назад» на Android прячет клавиатуру, не снимая фокус: ввод числа закончен и так.
+  const typing = number && focused
+  useEffect(() => {
+    if (!typing) return undefined
+    const subscription = Keyboard.addListener('keyboardDidHide', () => input.current?.blur())
+    return () => subscription.remove()
+  }, [typing])
+
   const body = (
     <View
       style={[
         styles.container,
-        horizontal,
+        inputFieldPadding(type, metrics),
         {
-          paddingTop: pv,
-          paddingBottom: pv,
           borderRadius: theme.radius[metrics.radius],
-          backgroundColor: disabled ? colors.backgroundInputDisabled : colors.backgroundInput,
-          borderColor: focused && !disabled ? colors.lineInputFocus : colors.lineInput,
+          backgroundColor: paint.background,
+          borderColor: paint.border,
         },
-        select ? undefined : style,
+        // У select тело лежит в Pressable, и стиль хоста (например flex: 1 в ряду) должен
+        // попасть на обёртку: иначе она не растянется, а текст внутри схлопнется в ноль. С
+        // подписью или сообщением обёртка — вся колонка.
+        select || wrapped ? undefined : style,
       ]}
     >
       {type === 'search' ? (
         <View style={{ width: metrics.iconSize, height: metrics.iconSize }}>
-          {/* В макете иконка идёт в цвет текста: серая в Default и Disabled, тёмная в Filled. */}
-          {renderIcon
-            ? renderIcon(PERSONALIZATION_ICONS.magnifier, foreground, metrics.iconSize)
-            : null}
+          {renderIcon ? renderIcon(PERSONALIZATION_ICONS.magnifier, colors.textSecondary, metrics.iconSize) : null}
         </View>
       ) : null}
+      {number ? stepButton(-1) : null}
 
-      {type === 'select' ? (
-        <Text style={[metrics.text, styles.field, { fontFamily: fontFor(theme, '400'), color: foreground }]} numberOfLines={1}>
+      {select ? (
+        <Text style={text} numberOfLines={1}>
           {filled ? value : placeholder}
         </Text>
       ) : (
         <TextInput
-          style={[metrics.text, styles.field, { fontFamily: fontFor(theme, '400'), color: foreground }]}
+          ref={input}
+          style={[...text, number ? styles.centered : null, lines ? [styles.lines, multilineHeights(metrics, fontScale)] : null]}
+          multiline={lines}
           value={value}
           placeholder={placeholder}
           placeholderTextColor={colors.textHint}
           editable={!disabled}
+          autoFocus={autoFocus}
+          secureTextEntry={password && !(revealed && !disabled)}
+          autoCapitalize={password ? 'none' : undefined}
+          autoCorrect={password ? false : undefined}
+          keyboardType={number ? 'numeric' : undefined}
+          accessibilityLabel={spoken}
+          accessibilityState={{ disabled }}
           onChangeText={onChangeText}
           onSubmitEditing={onSubmitEditing}
-          returnKeyType={type === 'search' ? 'search' : 'done'}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          returnKeyType={lines ? undefined : type === 'search' ? 'search' : 'done'}
+          onFocus={() => {
+            typedFrom.current = value
+            setFocused(true)
+          }}
+          onBlur={() => {
+            setFocused(false)
+            if (number && !disabled) settle()
+            if (onBlur) onBlur()
+          }}
         />
       )}
 
-      {endIcon ? (
-        <Pressable
-          onPress={type === 'search' ? onClear : onSelectPress}
-          style={{ width: metrics.iconSize, height: metrics.iconSize }}
-          hitSlop={8}
-        >
-          {renderIcon ? renderIcon(endIcon, foreground, metrics.iconSize) : null}
-        </Pressable>
+      {number ? stepButton(1) : null}
+      {/* Крестик — это очистка, поэтому он появляется только когда есть что чистить. */}
+      {type === 'search' && filled && !disabled
+        ? iconButton(PERSONALIZATION_ICONS.cross, colors.textHint, onClear, { accessibilityLabel: clearLabel })
+        : null}
+      {password
+        ? iconButton(
+            PERSONALIZATION_ICONS.eyeSlash,
+            revealed && !disabled ? colors.textBrand : colors.textHint,
+            () => setRevealed((current) => !current),
+            { disabled, accessibilityLabel: revealed && !disabled ? hidePasswordLabel : showPasswordLabel },
+          )
+        : null}
+      {select ? (
+        <View style={{ width: metrics.iconSize, height: metrics.iconSize }}>
+          {renderIcon ? renderIcon(PERSONALIZATION_ICONS.angleDown, colors.textHint, metrics.iconSize) : null}
+        </View>
       ) : null}
     </View>
   )
 
   // Select — не поле ввода: список открывает потребитель по нажатию на всю строку.
-  if (select) {
-    return (
-      <Pressable onPress={disabled ? undefined : onSelectPress} disabled={disabled} style={style}>
-        {body}
-      </Pressable>
-    )
+  const field = select ? (
+    <Pressable
+      onPress={disabled ? undefined : onSelectPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={spoken || placeholder}
+      accessibilityValue={filled ? { text: value } : undefined}
+      accessibilityState={{ disabled }}
+      style={wrapped ? undefined : style}
+    >
+      {body}
+    </Pressable>
+  ) : (
+    body
+  )
+  if (!wrapped) return field
+
+  const state = disabled ? 'disabled' : danger ? 'danger' : 'default'
+  return (
+    <View style={style}>
+      {label ? <FieldLabel label={label} size={size} state={state} /> : null}
+      {field}
+      {message ? <FieldMessage message={message} size={size} state={state} /> : null}
+    </View>
+  )
+}
+
+/** Цвета поля из набора `colors` (уже под схему). Выключенное — без рамки ошибки и фокуса. */
+export function inputFieldColors(colors, { filled = false, focused = false, danger = false, disabled = false } = {}) {
+  let border = colors.lineInput
+  if (!disabled && danger) border = colors.semanticDanger
+  else if (!disabled && focused) border = colors.lineInputFocus
+  return {
+    background: disabled ? colors.backgroundInputDisabled : colors.backgroundInput,
+    border,
+    value: filled && !disabled ? colors.textPrimary : colors.textHint,
   }
-  return body
+}
+
+/**
+ * Отступы поля типа `type`. Рамка добавляется к размеру сверх отступов, поэтому отступ уменьшен
+ * на её толщину: иначе поле выходит на 2px выше макета. Со стороны иконки отступ равен
+ * вертикальному, со стороны текста — свой.
+ */
+export function inputFieldPadding(type, metrics) {
+  const icon = metrics.paddingVertical - BORDER
+  const text = metrics.paddingInput - BORDER
+  const start = { input: text, password: text, select: metrics.paddingSelectStart - BORDER }[type] ?? icon
+  const end = type === 'input' ? text : icon
+  return { paddingTop: icon, paddingBottom: icon, paddingLeft: start, paddingRight: end }
+}
+
+/** Высота многострочного текста: от 2.5 строк до 6, с крупным шрифтом — крупнее. */
+export function multilineHeights(metrics, fontScale = 1) {
+  const line = metrics.text.lineHeight * (fontScale || 1)
+  return { minHeight: line * 2.5, maxHeight: line * 6 }
 }
 
 const BORDER = 1
+const TOUCH_TARGET = 44
 
-const SIZES = {
+export const INPUT_FIELD_SIZES = {
   // LG берёт кегль со ступени lg, а интерлиньяж со ступени xl: в макете 18/32,
   // тогда как ступень lg — это 18/28. SM так же смешан: 14/24 против 14/20.
   lg: {
@@ -172,4 +318,6 @@ const styles = StyleSheet.create({
     borderWidth: BORDER,
   },
   field: { flex: 1, padding: 0 },
+  centered: { textAlign: 'center' },
+  lines: { textAlignVertical: 'top' },
 })

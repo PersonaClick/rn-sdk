@@ -2,7 +2,7 @@
  * Цвета дизайн-системы.
  *
  * Figma Mobile SDK UI Kit (SSwS49L1fG1psWA7xbakV6), коллекция переменных Color,
- * режимы Light и Dark. Сверено 2026-09-23.
+ * режимы Light и Dark. Сверено 2026-11-24.
  *
  * Два набора под схемы. Выбирать по useColorScheme() из react-native:
  *   const colors = PERSONALIZATION_COLORS[useColorScheme() ?? 'light']
@@ -11,16 +11,57 @@
 const light = {
   // brand
   brandPrimary: '#007DF2',
+  brandPrimaryHeavy: '#004BC0',
+  // Brand/Primary и Brand/Secondary с прозрачностью 65%.
+  brandPrimarySubtle: 'rgba(0, 125, 242, 0.65)',
+  brandSecondary: '#737373',
+  brandSecondaryHeavy: '#262626',
+  brandSecondarySubtle: 'rgba(115, 115, 115, 0.65)',
+  // Одинаковые в обеих схемах.
+  brandWhite: '#FFFFFF',
+  brandBlack: '#000000',
+  brandBackground: '#F2F2F2',
   // neutral: полупрозрачная ступень, одинаково заметна на любом фоне — заглушки картинок
   neutral50: 'rgba(0, 0, 0, 0.05)',
   // Neutral 100: подложка таймера сторис — чёрный 10 % в светлой, белый 10 % в тёмной.
   neutral100: 'rgba(0, 0, 0, 0.1)',
-  // semantic
+  // Остальные ступени: в светлой — чёрный, в тёмной — белый, номер ступени / 10 — процент.
+  neutral200: 'rgba(0, 0, 0, 0.2)',
+  neutral300: 'rgba(0, 0, 0, 0.3)',
+  neutral400: 'rgba(0, 0, 0, 0.4)',
+  neutral500: 'rgba(0, 0, 0, 0.5)',
+  neutral600: 'rgba(0, 0, 0, 0.6)',
+  neutral700: 'rgba(0, 0, 0, 0.7)',
+  neutral800: 'rgba(0, 0, 0, 0.8)',
+  neutral900: 'rgba(0, 0, 0, 0.9)',
+  // Те же ступени без прозрачности.
+  neutral50Solid: '#F2F2F2',
+  neutral100Solid: '#E5E5E5',
+  neutral200Solid: '#CCCCCC',
+  neutral300Solid: '#B2B2B2',
+  neutral400Solid: '#8C8C8C',
+  neutral500Solid: '#737373',
+  neutral600Solid: '#4D4D4D',
+  neutral700Solid: '#333333',
+  neutral800Solid: '#262626',
+  neutral900Solid: '#0D0D0D',
+  // semantic: основной цвет одинаков в обеих схемах, Heavy и Subtle меняются местами
   semanticWarning: '#F37A17',
+  semanticWarningHeavy: '#AF4A09',
+  semanticWarningSubtle: '#FFAE5C',
   semanticDanger: '#E51919',
+  semanticDangerHeavy: '#9A0000',
+  semanticDangerSubtle: '#FF8C8C',
+  semanticSuccess: '#16AE13',
+  semanticSuccessHeavy: '#0A770A',
+  semanticSuccessSubtle: '#71FF6A',
   // Info: фон текст-блока сторис в пресетах кита, одинаковый в обеих схемах.
   semanticInfo: '#0087E8',
-  // Neutral Subtle: кольцо просмотренной сторис.
+  semanticInfoHeavy: '#0068B2',
+  semanticInfoSubtle: '#32B9FF',
+  semanticNeutral: '#737373',
+  semanticNeutralHeavy: '#262626',
+  // Neutral Subtle: кольцо просмотренной сторис, выключенный Toggle, пустые звёзды, аватар.
   neutralSubtle: '#CCCCCC',
   // background
   backgroundGeneric: '#F2F2F2',
@@ -29,9 +70,10 @@ const light = {
   // в тёмной: Card #1A1A1A, Float #262626, Modal #333333.
   backgroundFloat: '#FFFFFF',
   backgroundModal: '#FFFFFF',
-  backgroundInput: '#F2F2F2',
+  backgroundInput: '#FFFFFF',
   backgroundTransparent: 'rgba(255, 255, 255, 0)',
   backgroundInputDisabled: 'rgba(0, 0, 0, 0.05)',
+  backgroundSurvey: 'rgba(255, 255, 255, 0.5)',
   // button
   buttonPrimary: '#007DF2',
   buttonPrimaryFocus: '#004BC0',
@@ -72,14 +114,53 @@ const light = {
 const dark = {
   // brand
   brandPrimary: '#007DF2',
+  brandPrimaryHeavy: '#32AFFF',
+  // Brand/Primary и Brand/Secondary с прозрачностью 65%.
+  brandPrimarySubtle: 'rgba(0, 125, 242, 0.65)',
+  brandSecondary: '#737373',
+  brandSecondaryHeavy: '#CCCCCC',
+  brandSecondarySubtle: 'rgba(115, 115, 115, 0.65)',
+  // Одинаковые в обеих схемах.
+  brandWhite: '#FFFFFF',
+  brandBlack: '#000000',
+  brandBackground: '#0D0D0D',
   // neutral: полупрозрачная ступень, одинаково заметна на любом фоне — заглушки картинок
   neutral50: 'rgba(255, 255, 255, 0.05)',
   neutral100: 'rgba(255, 255, 255, 0.1)',
+  neutral200: 'rgba(255, 255, 255, 0.2)',
+  neutral300: 'rgba(255, 255, 255, 0.3)',
+  neutral400: 'rgba(255, 255, 255, 0.4)',
+  neutral500: 'rgba(255, 255, 255, 0.5)',
+  neutral600: 'rgba(255, 255, 255, 0.6)',
+  neutral700: 'rgba(255, 255, 255, 0.7)',
+  neutral800: 'rgba(255, 255, 255, 0.8)',
+  neutral900: 'rgba(255, 255, 255, 0.9)',
+  neutral50Solid: '#0D0D0D',
+  neutral100Solid: '#1A1A1A',
+  neutral200Solid: '#262626',
+  neutral300Solid: '#333333',
+  neutral400Solid: '#4D4D4D',
+  neutral500Solid: '#737373',
+  neutral600Solid: '#8C8C8C',
+  neutral700Solid: '#B2B2B2',
+  neutral800Solid: '#CCCCCC',
+  neutral900Solid: '#F2F2F2',
   // semantic
   semanticWarning: '#F37A17',
+  semanticWarningHeavy: '#FFAE5C',
+  semanticWarningSubtle: '#AF4A09',
   semanticDanger: '#E51919',
+  semanticDangerHeavy: '#FF8C8C',
+  semanticDangerSubtle: '#9A0000',
+  semanticSuccess: '#16AE13',
+  semanticSuccessHeavy: '#71FF6A',
+  semanticSuccessSubtle: '#0A770A',
   semanticInfo: '#0087E8',
-  neutralSubtle: '#262626',
+  semanticInfoHeavy: '#32B9FF',
+  semanticInfoSubtle: '#0068B2',
+  semanticNeutral: '#737373',
+  semanticNeutralHeavy: '#CCCCCC',
+  neutralSubtle: '#333333',
   // background
   backgroundGeneric: '#0D0D0D',
   backgroundCard: '#1A1A1A',
@@ -88,6 +169,7 @@ const dark = {
   backgroundInput: '#0D0D0D',
   backgroundTransparent: 'rgba(255, 255, 255, 0)',
   backgroundInputDisabled: 'rgba(255, 255, 255, 0.05)',
+  backgroundSurvey: 'rgba(0, 0, 0, 0.5)',
   // button
   buttonPrimary: '#007DF2',
   buttonPrimaryFocus: '#32AFFF',

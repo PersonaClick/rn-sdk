@@ -9,22 +9,26 @@ import { usePersonalizationTheme } from '../../theme/personalization-theme'
  * символы Dots (90:669) и Dot (90:685).
  * В макете нарисовано пять точек, число вынесено в API.
  *
- * @param {{ count: number, selectedIndex?: number, style?: object }} props
+ * `view`: `bar` (по умолчанию, как в макете) — полоски 24x4 через 4, ряд 20 высотой; `round` — прежние
+ * круги 16 через 12. Активная Brand/Primary, неактивная полоска Semantic/Neutral Subtle, круг
+ * Line/Generic. `onDark` — поверх чёрного (просмотр фото отзыва): неактивные Text/Light Hint.
+ *
+ * @param {{ count: number, selectedIndex?: number, view?: 'round' | 'bar', onDark?: boolean, style?: object }} props
  */
-export default function Dots({ count = 0, selectedIndex = 0, style }) {
+export default function Dots({ count = 0, selectedIndex = 0, view = 'bar', onDark = false, style }) {
   const theme = usePersonalizationTheme()
   const { colors } = theme
+  const { gap, ...dot } = dotMetrics(view)
   return (
-    <View style={[styles.row, style]}>
+    <View style={[styles.row, { gap }, style]}>
       {Array.from({ length: Math.max(0, count) }, (_, index) => (
         <View
           key={index}
           style={[
-            styles.dot,
+            dot,
             {
               borderRadius: theme.radius.rounded,
-              backgroundColor:
-                index === selectedIndex ? colors.brandPrimary : colors.lineGeneric,
+              backgroundColor: dotColor(colors, { active: index === selectedIndex, view, onDark }),
             },
           ]}
         />
@@ -33,13 +37,23 @@ export default function Dots({ count = 0, selectedIndex = 0, style }) {
   )
 }
 
+/** Размеры точки и шаг между ними; неизвестный вид — полоски. */
+export function dotMetrics(view = 'bar') {
+  return view === 'round' ? { width: 16, height: 16, gap: 12 } : { width: 24, height: 4, gap: 4 }
+}
+
+/** Цвет точки из набора `colors` (уже под схему). */
+export function dotColor(colors, { active = false, view = 'bar', onDark = false } = {}) {
+  if (active) return colors.brandPrimary
+  if (onDark) return colors.textLightHint
+  return view === 'round' ? colors.lineGeneric : colors.neutralSubtle
+}
+
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
     paddingVertical: 8,
   },
-  dot: { width: 16, height: 16 },
 })

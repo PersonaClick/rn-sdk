@@ -9,7 +9,7 @@ import { PERSONALIZATION_ICONS } from '../../constants/icons.constants'
  * Источник: Figma Mobile SDK UI Kit, секция Tag (243:10993).
  * В макете только размер MD, поэтому размера в API нет.
  *
- * Крестик: React Native не рисует SVG сам, поэтому исходник отдаётся через
+ * Крестик 16: у primary Text/Light Hint, у secondary Text/Hint; касание крестика 44. React Native не рисует SVG сам, поэтому исходник отдаётся через
  * Tag.removeIconSvg, а отрисовку задаёт потребитель пропом renderRemoveIcon
  * (например SvgXml из react-native-svg). Без него место 16x16 остаётся пустым,
  * но нажатие работает.
@@ -39,8 +39,8 @@ export default function Tag({ label, view = 'primary', onRemove, renderRemoveIco
     >
       <Text style={[styles.label, { fontFamily: fontFor(theme, '400'), color: textColor }]}>{label}</Text>
       {removable && (
-        <Pressable onPress={onRemove} style={styles.remove} hitSlop={8}>
-          {renderRemoveIcon ? renderRemoveIcon(Tag.removeIconSvg, textColor) : null}
+        <Pressable onPress={onRemove} accessibilityRole="button" style={styles.remove} hitSlop={REMOVE_SLOP}>
+          {renderRemoveIcon ? renderRemoveIcon(Tag.removeIconSvg, isPrimary ? colors.textLightHint : colors.textHint) : null}
         </Pressable>
       )}
     </View>
@@ -48,6 +48,9 @@ export default function Tag({ label, view = 'primary', onRemove, renderRemoveIco
 }
 
 Tag.removeIconSvg = PERSONALIZATION_ICONS.cross
+
+/** Касание 44 вокруг крестика 16. */
+const REMOVE_SLOP = 14
 
 const styles = StyleSheet.create({
   container: {

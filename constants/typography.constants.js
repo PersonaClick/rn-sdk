@@ -53,5 +53,7 @@ export const PERSONALIZATION_TYPOGRAPHY = {
 
 export const PERSONALIZATION_FONT_WEIGHT = {
   regular: '400',
+  // Medium: ступеней с ним в шкале нет, он стоит у подписи поля (Label) и у тоста.
+  medium: '500',
   semibold: '600',
 }
