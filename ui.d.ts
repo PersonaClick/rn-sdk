@@ -3532,7 +3532,10 @@ export const PersonalizationStories: ForwardRefExoticComponent<
 export interface PersonalizationPopupsController {
   /** Включение хостом. По умолчанию `false`. */
   enabled: boolean
-  /** Не ждать флага `popups_v3` из `/init`. По умолчанию `false`. */
+  /**
+   * Не ждать флага `popups_v3` из `/init`. По умолчанию `false`. С нативным модулем SDK флаг в JS пока не
+   * приходит: попапы включаются только с `ignoreInitFlag = true`.
+   */
   ignoreInitFlag: boolean
   /** `testmode=true` в списке, ручном показе и `/init`; частота и счётчики лимитов показов не записываются. */
   testMode: boolean
