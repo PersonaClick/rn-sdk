@@ -1,5 +1,5 @@
 import React from 'react'
-import { View, Text, Platform, StyleSheet } from 'react-native'
+import { View, Text, Platform, Pressable, StyleSheet } from 'react-native'
 import { usePersonalizationTheme } from '../../theme/personalization-theme'
 import { PERSONALIZATION_ELEVATION } from '../../constants/elevation.constants'
 
@@ -16,9 +16,11 @@ import { PERSONALIZATION_ELEVATION } from '../../constants/elevation.constants'
  * круга, обрезанная квадратом, так что исходник SVG и renderIcon не нужны. Справа налево он
  * зеркалится сам: отступы заданы от начала строки.
  *
- * @param {{ text: string, title?: string, time?: string, style?: object }} props
+ * С `onPress` весь пузырь — кнопка. Скринридер читает его одним элементом в обоих случаях.
+ *
+ * @param {{ text: string, title?: string, time?: string, onPress?: Function, style?: object }} props
  */
-export default function Message({ text, title, time, style }) {
+export default function Message({ text, title, time, onPress, style }) {
   const theme = usePersonalizationTheme()
   const { colors } = theme
   const radius = theme.radius.card
@@ -28,10 +30,12 @@ export default function Message({ text, title, time, style }) {
       ? PERSONALIZATION_ELEVATION.e1.android
       : { ...PERSONALIZATION_ELEVATION.e1.ios, shadowColor: colors.shadowHeavy, shadowOpacity: 1 }
 
+  const Bubble = onPress ? Pressable : View
   return (
     <View style={[styles.row, style]}>
-      <View
+      <Bubble
         accessible
+        {...(onPress ? { onPress, accessibilityRole: 'button' } : null)}
         style={[
           styles.bubble,
           { backgroundColor: colors.backgroundCard, borderRadius: radius, borderBottomStartRadius: 0 },
@@ -44,7 +48,7 @@ export default function Message({ text, title, time, style }) {
         <View pointerEvents="none" style={styles.tail}>
           <View style={[styles.tailRing, { borderColor: colors.backgroundCard }]} />
         </View>
-      </View>
+      </Bubble>
     </View>
   )
 }

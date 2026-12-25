@@ -16,11 +16,14 @@ import { fontFor, usePersonalizationTheme } from '../../theme/personalization-th
  * У элемента есть отдельный activeIcon: в макете Grid оставляет ту же иконку,
  * а List подменяет её на залитую.
  *
+ * `fullWidth` — группа на всю ширину, сегменты делят её поровну (вкладки экрана заказов кабинета);
+ * без него группа по содержимому.
+ *
  * Для скринридера сегмент — кнопка с отметкой «выбрано»; подпись иконки даёт хост
  * (`accessibilityLabel` элемента).
  *
  * @param {{ items: Array<{ icon?: string, activeIcon?: string, label?: string, accessibilityLabel?: string }>,
- *           selectedIndex?: number, size?: 'md'|'sm', view?: 'primary'|'secondary',
+ *           selectedIndex?: number, size?: 'md'|'sm', view?: 'primary'|'secondary', fullWidth?: boolean,
  *           onSelect?: (index: number) => void,
  *           renderIcon?: (svg: string, color: string, size: number) => React.ReactNode,
  *           style?: object }} props
@@ -30,6 +33,7 @@ export default function ButtonGroup({
   selectedIndex = 0,
   size = 'md',
   view = 'primary',
+  fullWidth = false,
   onSelect,
   renderIcon,
   style,
@@ -43,6 +47,7 @@ export default function ButtonGroup({
     <View
       style={[
         styles.container,
+        fullWidth && styles.fullWidth,
         { borderRadius: theme.radius[metrics.containerRadius], backgroundColor: colors.buttonSecondary },
         style,
       ]}
@@ -64,6 +69,7 @@ export default function ButtonGroup({
             accessibilityLabel={item.accessibilityLabel || (text ? item.label : undefined)}
             style={[
               styles.segment,
+              fullWidth && styles.fill,
               text
                 ? { paddingVertical: metrics.padding, paddingHorizontal: metrics.paddingText }
                 : { width: side, height: side },
@@ -125,6 +131,9 @@ const styles = StyleSheet.create({
     gap: 2,
     padding: 2,
   },
+  fullWidth: { alignSelf: 'stretch' },
   segment: { alignItems: 'center', justifyContent: 'center' },
+  // Сегмент на всю ширину: доля поровну, сторона иконки — только высота.
+  fill: { flex: 1 },
   label: { fontWeight: '600', textAlign: 'center' },
 })

@@ -1,6 +1,30 @@
+import { TOAST_PADDING, TOAST_TEXT } from '../components/design-system/Toast'
 import { createToastController, TOAST_DURATION } from '../components/design-system/ToastPresenter'
+import { PERSONALIZATION_SPACING } from '../constants/spacing.constants'
 
-// The toast presenter's timing, without rendering: what is on screen and when it goes.
+// The toast's pill by its numbers, and the presenter's timing, without rendering: what is on screen
+// and when it goes.
+
+// The height of a font's letters, top to bottom (hhea ascender + descender), in ems: Roboto is
+// Android's system font, SF Pro iOS's, and Inter the kit's in Figma, which a host may set.
+const FONT_HEIGHTS = {
+  Roboto: (1900 + 500) / 2048,
+  'SF Pro': (1950 + 494) / 2048,
+  Inter: (1984 + 494) / 2048,
+}
+
+describe('Toast pill', () => {
+  test('one line is 50 high, as 16 + 18 + 16 of the mock-up, and 20 at the sides', () => {
+    expect(TOAST_TEXT.fontSize).toBe(18)
+    expect(TOAST_PADDING.vertical * 2 + TOAST_TEXT.lineHeight).toBe(50)
+    expect(TOAST_PADDING.horizontal).toBe(PERSONALIZATION_SPACING.xl2)
+  })
+
+  // A text of n lines is n line heights high: each line holds its letters, none is cut or runs into the next.
+  test.each(Object.entries(FONT_HEIGHTS))('a line holds the letters of %s at 18, so two lines hold two', (_, ems) => {
+    expect(TOAST_TEXT.lineHeight).toBeGreaterThanOrEqual(TOAST_TEXT.fontSize * ems)
+  })
+})
 
 function setup() {
   const onChange = jest.fn()

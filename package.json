@@ -1,6 +1,6 @@
 {
   "name": "@personaclick/rn-sdk",
-  "version": "5.1.1",
+  "version": "5.1.2",
   "description": "PersonaClick React Native SDK",
   "type": "module",
   "types": "./index.d.ts",

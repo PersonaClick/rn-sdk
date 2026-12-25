@@ -4,6 +4,7 @@ import { usePersonalizationTheme } from '../../theme/personalization-theme'
 import ReviewContent from './ReviewContent'
 import ReviewedProduct from './ReviewedProduct'
 import ReviewStars from './ReviewStars'
+import Status from './Status'
 
 /**
  * UserReview — свой отзыв в кабинете.
@@ -13,8 +14,12 @@ import ReviewStars from './ReviewStars'
  * (ReviewPhotos без правки). Дата и время 14/20 Text/Secondary, между ними черта Text/Hint; без времени
  * черты нет. Любая часть не обязательна.
  *
+ * `statusText` — состояние отзыва («On moderation»), в макете его нет: Status SM цвета `status` своей
+ * строкой под звёздами с датой. Без текста вид прежний.
+ *
  * @param {{ product?: { source?: object, brand?: string, name: string }, rating?: number, date?: string,
- *           time?: string, recommendation?: string, sections?: Array<{ title?: string, text?: string }>,
+ *           time?: string, statusText?: string, status?: 'success'|'danger'|'warning'|'info'|'disabled',
+ *           recommendation?: string, sections?: Array<{ title?: string, text?: string }>,
  *           photos?: Array<object>, onProductPress?: Function, onPhotoPress?: (index: number) => void,
  *           ratingLabel?: string, photoLabel?: (number: number, count: number) => string,
  *           renderIcon?: (svg: string, color: string, size: number) => React.ReactNode,
@@ -25,6 +30,8 @@ export default function UserReview({
   rating,
   date,
   time,
+  statusText,
+  status = 'info',
   recommendation,
   sections,
   photos,
@@ -59,6 +66,7 @@ export default function UserReview({
           </View>
         </View>
       ) : null}
+      {statusText ? <Status size="sm" status={status} label={statusText} /> : null}
       <ReviewContent
         recommendation={recommendation}
         sections={sections}

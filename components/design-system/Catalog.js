@@ -77,6 +77,7 @@ export default function Catalog({
               iconStart={PERSONALIZATION_ICONS.arrowRotateCw}
               renderIcon={renderIcon}
               onPress={onRetry}
+              style={styles.retry}
             />
           ) : null}
         </View>
@@ -129,4 +130,6 @@ const styles = StyleSheet.create({
   // Тот же вертикальный отступ 92, что у EmptyState, но вокруг текста с кнопкой.
   error: { paddingBottom: 92, alignItems: 'center', gap: 16 },
   errorMessage: { paddingBottom: 0, alignSelf: 'stretch' },
+  // Кнопка кита прижимается к началу колонки (alignSelf flex-start): «Retry» — по центру под текстом.
+  retry: { alignSelf: 'center' },
 })

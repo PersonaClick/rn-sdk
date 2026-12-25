@@ -38,7 +38,6 @@ export default function OrderCard({
   const { colors } = theme
 
   const Root = onPress ? Pressable : View
-  const Head = onPress ? Pressable : View
 
   return (
     <Root
@@ -46,15 +45,7 @@ export default function OrderCard({
       {...(onPress ? { onPress, accessible: false } : null)}
       style={[styles.card, { borderColor: colors.lineGeneric, borderRadius: theme.radius.card }, style]}
     >
-      <Head style={styles.head} {...(onPress ? { onPress, accessibilityRole: 'button' } : null)}>
-        <View style={[styles.bar, { borderRadius: theme.radius.rounded, backgroundColor: orderStatusColor(colors, status) }]} />
-        <View style={styles.titles}>
-          <Text style={[styles.title, { fontFamily: fontFor(theme, '600'), color: colors.textPrimary }]}>{title}</Text>
-          {delivery ? (
-            <Text style={[styles.delivery, { fontFamily: fontFor(theme, '400'), color: colors.textPrimary }]}>{delivery}</Text>
-          ) : null}
-        </View>
-      </Head>
+      <OrderStatusHead title={title} delivery={delivery} status={status} onPress={onPress} />
 
       {products.length > 0 ? (
         <ScrollView
@@ -65,7 +56,8 @@ export default function OrderCard({
         >
           {products.map((product, index) => (
             <OrderProduct
-              key={product.id ?? index}
+              // Один товар может стоять в заказе двумя строками (размеры, подарок): ключ — место и id.
+              key={`${index}:${product.id}`}
               source={product.source}
               quantityText={product.quantityText}
               price={product.price}
@@ -78,6 +70,33 @@ export default function OrderCard({
 
       {onAction && actionText ? <Button label={actionText} size="md" onPress={onAction} style={styles.action} /> : null}
     </Root>
+  )
+}
+
+/**
+ * Шапка заказа: полоса 4 цвета состояния, заголовок 20/28 полужирный и доставка 16/20, шаг 12. Общая у
+ * карточки заказа и экрана заказа кита; внутренняя, наружу не отдаётся. С `onPress` — кнопка для
+ * скринридера. Доставка — Text/Primary, как у карточки; `deliveryHint` — Text/Hint (экран заказа).
+ *
+ * @param {{ title: string, delivery?: string, status?: string, deliveryHint?: boolean, onPress?: Function,
+ *           style?: object }} props
+ */
+export function OrderStatusHead({ title, delivery, status = 'neutral', deliveryHint = false, onPress, style }) {
+  const theme = usePersonalizationTheme()
+  const { colors } = theme
+  const Head = onPress ? Pressable : View
+  return (
+    <Head style={[styles.head, style]} {...(onPress ? { onPress, accessibilityRole: 'button' } : null)}>
+      <View style={[styles.bar, { borderRadius: theme.radius.rounded, backgroundColor: orderStatusColor(colors, status) }]} />
+      <View style={styles.titles}>
+        <Text style={[styles.title, { fontFamily: fontFor(theme, '600'), color: colors.textPrimary }]}>{title}</Text>
+        {delivery ? (
+          <Text style={[styles.delivery, { fontFamily: fontFor(theme, '400'), color: deliveryHint ? colors.textHint : colors.textPrimary }]}>
+            {delivery}
+          </Text>
+        ) : null}
+      </View>
+    </Head>
   )
 }
 

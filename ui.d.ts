@@ -130,6 +130,10 @@ export interface PersonalizationCheckboxProps {
 }
 export const PersonalizationCheckbox: ComponentType<PersonalizationCheckboxProps>
 
+/**
+ * Чекбокс с подписью. Длинная подпись переносится, чекбокс — по центру её первой строки при любом масштабе
+ * шрифта системы (однострочная подпись стоит, как раньше).
+ */
 export interface PersonalizationCheckboxWithLabelProps extends PersonalizationCheckboxProps {
   label: string
   /** Кегль подписи: `md` — 16/20 (по умолчанию), `sm` — 14/20. */
@@ -189,6 +193,8 @@ export interface PersonalizationButtonGroupProps {
   size?: 'md' | 'sm'
   /** The selected segment: Brand/Primary (`primary`, the default) or Button/Secondary Focus. */
   view?: 'primary' | 'secondary'
+  /** The whole width, the segments share it equally (the tabs of the orders screen); otherwise as wide as its content. */
+  fullWidth?: boolean
   onSelect?: (index: number) => void
   renderIcon?: (svg: string, color: string, size: number) => ReactNode
   style?: object
@@ -225,10 +231,29 @@ export interface PersonalizationInputFieldProps {
   onSubmitEditing?: () => void
   onClear?: () => void
   onSelectPress?: () => void
+  /** The field got the focus. */
+  onFocus?: () => void
   /** The field lost the focus. */
   onBlur?: () => void
   /** Takes the focus (and the keyboard) as soon as it appears. `false` by default. */
   autoFocus?: boolean
+  /**
+   * The keyboard and autofill of the host, passed to the text input as they are: `phone-pad` for a phone,
+   * `email-address` for an e-mail. `number` keeps its numeric keyboard; `password` has no capitals and no
+   * autocorrection unless the host sets its own.
+   */
+  keyboardType?: 'default' | 'number-pad' | 'decimal-pad' | 'numeric' | 'email-address' | 'phone-pad' | 'url'
+  autoComplete?: string
+  textContentType?: string
+  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters'
+  autoCorrect?: boolean
+  returnKeyType?: 'done' | 'go' | 'next' | 'search' | 'send'
+  /**
+   * What return does, passed as it is: `submit` keeps the focus (and the keyboard) for a chain of fields
+   * by "Next" — `onSubmitEditing` then calls `focus()` of the next field through its ref. Not set — the
+   * field's own default, as before it (a one-line field blurs on return).
+   */
+  submitBehavior?: 'submit' | 'blurAndSubmit'
   /** What the screen reader calls the buttons: "Clear", "Decrease", "Increase", "Show password", "Hide password". */
   clearLabel?: string
   decrementLabel?: string
@@ -237,10 +262,70 @@ export interface PersonalizationInputFieldProps {
   hidePasswordLabel?: string
   /** What the screen reader calls the field; `label` by default. */
   accessibilityLabel?: string
+  /**
+   * `input`: an icon at the end of the field, not a button (the "verified" check of the personal info
+   * screen): a tap on it focuses the field, as a tap on the field does; of the field's icon size, in `iconEndColor` (Text/Hint by default). With `iconEndLabel` the
+   * screen reader reads it as an image of that label; without it the icon is hidden from the reader.
+   */
+  iconEnd?: string
+  iconEndColor?: string
+  iconEndLabel?: string
   renderIcon?: (svg: string, color: string, size: number) => ReactNode
   style?: object
 }
-export const PersonalizationInputField: ComponentType<PersonalizationInputFieldProps>
+/** ref of the input field: the focus of its text input (`select` has none — nothing happens). */
+export interface PersonalizationInputFieldHandle {
+  focus(): void
+  blur(): void
+}
+export const PersonalizationInputField: ForwardRefExoticComponent<PersonalizationInputFieldProps & RefAttributes<PersonalizationInputFieldHandle>>
+
+/**
+ * Поле кода подтверждения из SMS: по ячейке на цифру (Figma PersonalAccount — «Registration», «Submit
+ * code», «Code fill», «Code error»). Токены Input Field LG: фон, рамка, радиус 12, у ячейки следующей цифры
+ * в фокусе — Line/Input Focus, ошибка — Semantic/Danger. Ячейка 36 × 56, шаг 4; длина, кратная 3, — группы
+ * по 3 через 16, иначе одна группа; в узкой колонке ячейки сужаются поровну. Цифра — 2XL 24/36 Text/Primary
+ * по центру ячейки, пустая ячейка — «_» Text/Hint. Ошибка — «Wrong code» LG Danger по центру в 16 под
+ * ячейками.
+ *
+ * Только цифры; вставка (в том числе долгим нажатием на пустое поле) и код из SMS (`oneTimeCode` /
+ * `sms-otp`) раскладываются по ячейкам, вставка целого кода заменяет набранное; стирание назад. Каретки и
+ * маркеров выделения не видно, новая цифра всегда встаёт в конец. Для скринридера — одно поле с
+ * набранными цифрами.
+ */
+export interface PersonalizationCodeFieldProps {
+  /** Набранные цифры; с ним поле управляемое (вместе с `onChangeText`), без него держит код само. */
+  value?: string
+  /** Цифр в коде, по умолчанию 6. */
+  length?: number
+  /** Выключенное: фон Background/Input Disabled, цифры Text/Hint, ввода нет, ошибки не видно. */
+  disabled?: boolean
+  autoFocus?: boolean
+  /**
+   * Ошибка: ячейки в Danger и под ними `errorText`. Снимается сама при следующем вводе; снова видна, когда
+   * `danger` снова становится `true`.
+   */
+  danger?: boolean
+  /** Сообщение ошибки, по умолчанию "Wrong code". */
+  errorText?: string
+  /** Каждый ввод пользователя: набранные цифры. */
+  onChangeText?: (code: string) => void
+  /** Набраны все цифры — один раз на код (тот же код ещё раз — не зовётся). */
+  onComplete?: (code: string) => void
+  onFocus?: () => void
+  onBlur?: () => void
+  /** Поле для скринридера, по умолчанию "Confirmation code". */
+  accessibilityLabel?: string
+  style?: object
+}
+/** ref поля кода. */
+export interface PersonalizationCodeFieldHandle {
+  /** Пустое поле без ошибки; управляемому — `onChangeText('')`. */
+  clear(): void
+  focus(): void
+  blur(): void
+}
+export const PersonalizationCodeField: ForwardRefExoticComponent<PersonalizationCodeFieldProps & RefAttributes<PersonalizationCodeFieldHandle>>
 
 export interface PersonalizationTitleProps {
   title: string
@@ -260,6 +345,8 @@ export const PersonalizationTitle: ComponentType<PersonalizationTitleProps>
 export interface PersonalizationLinkProps {
   label: string
   onPress?: () => void
+  /** Not pressable, in Text/Hint (the screen reader hears it as off). `false` by default. */
+  disabled?: boolean
   style?: object
 }
 export const PersonalizationLink: ComponentType<PersonalizationLinkProps>
@@ -1154,6 +1241,49 @@ export interface PersonalizationOrderCardProps {
 }
 export const PersonalizationOrderCard: ComponentType<PersonalizationOrderCardProps>
 
+/**
+ * Тон значения строки итогов: neutral — Text/Primary, success / warning / danger — Semantic кита. В
+ * макете скидка — success, бонусы — warning, бесплатная доставка — success.
+ */
+export type PersonalizationOrderTotalsTone = 'neutral' | 'success' | 'warning' | 'danger'
+
+/** Строка итогов заказа: подпись слева, справа значение, перед ним пометка («Delivery», «Courier:», «250 ₽»). */
+export interface PersonalizationOrderTotalsRow {
+  label: string
+  value: string
+  /** Пометка перед значением, например способ доставки (Text/Hint). */
+  note?: string | null
+  /** Цвет значения; по умолчанию и для неизвестного — neutral. */
+  tone?: PersonalizationOrderTotalsTone | null
+}
+
+/**
+ * Итоги заказа (только данные) — все строки от хоста («2 items»; «Subtotal» «2 000 ₽», «Discount»
+ * «−500 ₽»; итог «Paid» «1 250 ₽»): кит ничего не считает и не форматирует. Рисует их
+ * `PersonalizationOrderTotalsView`; тот же объект — его свойства.
+ */
+export interface PersonalizationOrderTotals {
+  /** Заголовок блока; нет — нет строки. */
+  title?: string | null
+  rows: readonly PersonalizationOrderTotalsRow[]
+  /**
+   * Итог под вторым разделителем, полужирный; нет — ни разделителя, ни строки. Нет заголовка и строк —
+   * итог сразу под верхним разделителем (двух подряд не бывает).
+   */
+  total?: PersonalizationOrderTotalsRow | null
+}
+
+/**
+ * Итоги заказа: разделитель, заголовок, строки сумм (пометка перед значением), разделитель и итог;
+ * шаг 8, тексты 18/28; заголовок, значения и итог — полужирные, пометка — Text/Hint, цвет значения —
+ * `tone` строки. Разделитель — только между непустыми частями. Значение не шире половины строки и
+ * переносится, подпись — не уже четверти. Нет ни заголовка, ни строк, ни итога — ничего.
+ */
+export interface PersonalizationOrderTotalsViewProps extends PersonalizationOrderTotals {
+  style?: object
+}
+export const PersonalizationOrderTotalsView: ComponentType<PersonalizationOrderTotalsViewProps>
+
 /** Покупатель в кабинете: аватар LG, имя, данные и кнопка «изменить». */
 export interface PersonalizationProfileCardProps {
   name: string
@@ -1191,6 +1321,8 @@ export interface PersonalizationMessageProps {
   text: string
   title?: string
   time?: string
+  /** Нажатие на пузырь; с ним весь пузырь — кнопка, без него не нажимается. */
+  onPress?: () => void
   style?: object
 }
 export const PersonalizationMessage: ComponentType<PersonalizationMessageProps>
@@ -1326,12 +1458,16 @@ export interface PersonalizationReviewContentProps {
   style?: object
 }
 
-/** Свой отзыв: товар, звёзды с датой, рекомендация, разделы и фото. */
+/** Свой отзыв: товар, звёзды с датой, состояние, рекомендация, разделы и фото. */
 export interface PersonalizationUserReviewProps extends PersonalizationReviewContentProps {
   product?: { source?: object; brand?: string; name: string }
   date?: string
   /** Через черту после даты; без него черты нет. */
   time?: string
+  /** Состояние отзыва («On moderation») — Status SM своей строкой под звёздами; без него строки нет. */
+  statusText?: string
+  /** Цвет точки состояния, по умолчанию `info`. */
+  status?: PersonalizationStatusProps['status']
   onProductPress?: () => void
 }
 export const PersonalizationUserReview: ComponentType<PersonalizationUserReviewProps>
@@ -1890,6 +2026,1390 @@ export interface PersonalizationCategoryScreenProps extends PersonalizationResul
   emptyText?: string
 }
 export const PersonalizationCategoryScreen: ComponentType<PersonalizationCategoryScreenProps>
+
+// --- Избранное ------------------------------------------------------------------------------------
+
+/** Запись избранного: товар кита — снимок того, что рисует карточка. */
+export interface PersonalizationFavoriteItem {
+  id: string
+  /** Снимок товара; `source` — из его картинки, `actionText` в снимке нет (его задаёт экран). */
+  product: PersonalizationProduct
+  /** Когда товар попал в избранное, мс. */
+  addedAt: number
+  /** `local` — добавлен на этом устройстве, `server` — пришёл ответом блока «Избранное». */
+  origin: 'local' | 'server'
+}
+
+/**
+ * Товар, который принимает хранилище: товар кита (карточки, блоки рекомендаций) или товар ответа API
+ * (snake_case, как его отдают экраны выдачи и категории) — его переводит маппер виджетов кита. Товар
+ * с готовой ценой-строкой или с `imageUrl` — товар кита и с лишними полями API (`currency`,
+ * `picture`): его цена и картинка не меняются.
+ */
+export type PersonalizationFavoriteProduct = PersonalizationProduct | PersonalizationSearchProduct
+
+/**
+ * Избранное магазина на устройстве (AsyncStorage) — одно на магазин на весь процесс. Новые
+ * добавления — сверху, пришедшие с сервера — в конце, в порядке ответа. Метки удаления живут 30
+ * дней (не больше 500) и не дают ответу сервера вернуть убранный товар; повторное добавление
+ * снимает метку. Битые данные на устройстве выбрасываются со строкой в лог; не прочитались (ошибка
+ * чтения) — до конца сессии избранное живёт в памяти и записанное не перезаписывается.
+ *
+ * События: `add` → `tracking.addToFavorites(id)` (`wish`), `remove` → `tracking.removeFromFavorites(id)`
+ * (`remove_wish`); повтор того же состояния и `merge` событий не шлют. Полную синхронизацию
+ * (`syncFavorites`) хранилище не шлёт: она удалила бы на сервере товары, которых это устройство не
+ * знает.
+ *
+ * `deleteUserCredentials` инстанса стирает избранное его магазина вместе с метками удаления — как
+ * историю поиска кита; подписчики сразу видят пустой список, событий нет.
+ */
+export interface PersonalizationFavoritesStore {
+  /** Записи по порядку; новый массив на каждое изменение. */
+  readonly items: readonly PersonalizationFavoriteItem[]
+  /** Id товаров в избранном — годятся прямо в `favoriteIds` компонентов кита. */
+  readonly ids: ReadonlySet<string>
+  /**
+   * Завершается, когда записанное на устройстве прочитано (оно асинхронное). Изменения до этого уже
+   * видны и после чтения накладываются на прочитанное.
+   */
+  readonly ready: Promise<void>
+  contains(id: string | number): boolean
+  /** В избранное, сверху; событие `wish`. Уже там или без id — ничего. */
+  add(product: PersonalizationFavoriteProduct): void
+  /** Из избранного, с меткой удаления; событие `remove_wish`. Нет там — ничего. */
+  remove(id: string | number): void
+  /** Сердце: `true` — `add(product)`, `false` — `remove(product.id)`. */
+  set(product: PersonalizationFavoriteProduct, favorite: boolean): void
+  /**
+   * Ответ сервера (блок «Избранное» или свой источник хоста), по порядку: товар с меткой удаления
+   * пропускается, имеющийся получает свежий снимок на прежнем месте, новый встаёт в конец с `server`.
+   * Записи, которых нет в ответе, остаются. Событий нет. Экран избранного зовёт его сам.
+   */
+  merge(products: readonly PersonalizationFavoriteProduct[]): void
+  /** Подписка на изменения списка; возвращает отписку. */
+  subscribe(listener: () => void): () => void
+}
+
+export const PersonalizationFavorites: {
+  /** Хранилище магазина инстанса (одно на магазин на весь процесс). */
+  of(sdk: unknown): PersonalizationFavoritesStore
+}
+
+/**
+ * Экран избранного: заголовок, плитка карточек в две колонки с залитыми сердцами (нажатие убирает
+ * товар), пустое состояние (сердце контуром, текст, кнопка) и загрузчик; заголовок прокручивается с
+ * плиткой, как у экранов категории и поиска. Рисует хранилище `PersonalizationFavorites` и
+ * подписан на него. С `blockCode` на каждый показ — один запрос блока «Избранное» и слияние ответа
+ * с хранилищем; ошибка и пустой ответ список не трогают. Пока список пуст и идёт чтение с
+ * устройства или запрос — загрузчик. `deleteUserCredentials` стирает избранное магазина и метки
+ * удаления — открытый экран показывает пустое.
+ */
+export interface PersonalizationFavoritesScreenProps {
+  /** Явный инстанс; иначе резолв по shopId через фасад. */
+  sdk?: unknown
+  /** Магазин при нескольких зарегистрированных; без него — единственный. */
+  shopId?: string
+  /** Код блока рекомендаций с алгоритмом «Избранное»; нет или пустой — только список на устройстве. */
+  blockCode?: string | null
+  /**
+   * Код экрана для попапов v3: на каждый показ — `PersonalizationPopups.of(sdk).screenOpened(screenName)`.
+   * По умолчанию `favorites`; `null` — не сообщать.
+   */
+  screenName?: string | null
+  /**
+   * На экране ли он. Показ — монтирование и каждый переход в `true` (код экрана и запрос блока
+   * заново); навигации, которая держит скрытые экраны смонтированными, — передавать. По умолчанию `true`.
+   */
+  active?: boolean
+  /** По умолчанию "Favorites". */
+  title?: string
+  /** По умолчанию "You have not added any products to favorites yet." */
+  emptyText?: string
+  /** Кнопка пустого состояния, по умолчанию "Continue shopping"; рисуется с `onContinueShopping`. */
+  continueShoppingText?: string
+  /**
+   * Кнопка карточки, по умолчанию "Add to cart"; рисуется только с `onProductAction`. `null` — без
+   * кнопки и с обработчиком.
+   */
+  productActionText?: string | null
+  /** Рейтинг в карточках, если он есть в снимке. По умолчанию `true`. */
+  showRating?: boolean
+  imageAspect?: 'square' | 'landscape' | 'portrait'
+  /** «Назад» в заголовке; без него стрелки нет. */
+  onBack?: () => void
+  /** Нажатие на товар — товар кита из хранилища; источник перехода не ставится. */
+  onProductPress?: (product: PersonalizationProduct) => void
+  /** Кнопка карточки (`productActionText`); без него кнопки нет. */
+  onProductAction?: (product: PersonalizationProduct) => void
+  /** Кнопка пустого состояния; без него кнопки нет. */
+  onContinueShopping?: () => void
+  /** Ошибка запроса блока; список остаётся как был. */
+  onError?: (error: unknown) => void
+  /** Подпись сердца для скринридера, по умолчанию «Favorites». */
+  favoriteLabel?: string
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationFavoritesScreen: ComponentType<PersonalizationFavoritesScreenProps>
+
+// --- Подписки -------------------------------------------------------------------------------------
+
+/** Секция экрана подписок. */
+export type PersonalizationSubscriptionSection = 'service' | 'promo' | 'other'
+
+/**
+ * Своя строка хоста на экране подписок (например, звонки: в API подписок их нет). Встаёт в свою
+ * секцию после строк кита, участвует в «Save changes» (`onSaveCustom`) и, в секции `service`, в
+ * правиле предупреждения. «Unsubscribe from all mailings» выключает строки секций `promo` и `other`.
+ */
+export interface PersonalizationSubscriptionRow {
+  /** Уникальный id; повтор и пустой — строка пропускается. */
+  id: string
+  section: PersonalizationSubscriptionSection
+  title: string
+  /** Подпись под заголовком. */
+  description?: string
+  /**
+   * Текущее значение у хоста. После успешного сохранения экран держит сохранённое, пока хост не даст
+   * новое; новое значение хоста заменяет сохранённое насовсем — и когда потом вернётся к прежнему.
+   */
+  value: boolean
+}
+
+/** Ссылка экрана подписок: строка с иконкой внешней ссылки. */
+export interface PersonalizationSubscriptionLink {
+  title: string
+  url: string
+}
+
+/** Тексты экрана подписок; пустая строка — текст по умолчанию. */
+export interface PersonalizationSubscriptionsTexts {
+  /** По умолчанию "Subscriptions". */
+  title?: string
+  /** По умолчанию "Choose which messages to receive:". */
+  subtitle?: string
+  /** По умолчанию "Service notifications". */
+  serviceTitle?: string
+  /** По умолчанию "About orders, delivery, payment and returns." */
+  serviceDescription?: string
+  /** По умолчанию "Email". */
+  emailText?: string
+  /** По умолчанию "SMS". */
+  smsText?: string
+  /** По умолчанию "Push notifications". */
+  pushText?: string
+  /** По умолчанию "Promotional mailings". */
+  promoTitle?: string
+  /** По умолчанию "Sales, discounts, new arrivals. Turning them off does not affect orders and bonuses". */
+  promoDescription?: string
+  /** По умолчанию "Receive mailings". */
+  mailingsText?: string
+  /** По умолчанию "Messengers (WhatsApp/Telegram)". */
+  messengersText?: string
+  /** По умолчанию "Other messages". */
+  otherTitle?: string
+  /** По умолчанию "Triggered messages". */
+  triggeredText?: string
+  /** По умолчанию "Abandoned cart, bonus reminders". */
+  triggeredDescription?: string
+  /** По умолчанию "Unsubscribe". */
+  unsubscribeTitle?: string
+  /** По умолчанию "Unsubscribe from all mailings". */
+  unsubscribeAllText?: string
+  /** По умолчанию "Contacts:". */
+  contactsTitle?: string
+  /** По умолчанию "Save changes". */
+  saveText?: string
+  /** Тост успешного сохранения, по умолчанию "Saved". */
+  savedText?: string
+  /** Тост ошибки сохранения, по умолчанию "Could not save the changes. Try again." */
+  saveErrorText?: string
+  /** Предупреждение, по умолчанию "Keep at least one channel, or we will not be able to tell you about your delivery". */
+  alertText?: string
+  /** Ошибка загрузки, по умолчанию "Something went wrong. Check your connection and try again." */
+  errorText?: string
+  /** По умолчанию "Retry". */
+  retryText?: string
+  /** Крестик предупреждения для скринридера, по умолчанию "Close". */
+  closeLabel?: string
+}
+
+/**
+ * Экран подписок: какие сообщения получать. Только API подписок по did, без секрета и без входа:
+ * загрузка — `subscriptions.check()` на первом показе, на показе после неудачной загрузки и на показе
+ * для другого покупателя — did (`sdk.deviceId`) не тот, для которого загружено, или его нет после
+ * `deleteUserCredentials`; несохранённые изменения тогда сбрасываются (загрузчик;
+ * ошибка — текст и «Retry», как у экранов выдачи, и `onError`), «Save changes» —
+ * `subscriptions.manage(request)`. Устройство, которого сервер ещё не знает (`check()` — `SdkError`
+ * `http` 400, `Client not found`), — не ошибка: все переключатели выключены, Save работает как обычно.
+ *
+ * Строки и флаги: Service — Email `emailTransactional`, SMS `smsTransactional`, Push
+ * `mobilePushTransactional`; Promo — Receive mailings `emailBulk` `smsBulk` `mobilePushBulk`,
+ * Messengers `telegramBulk` `whatsappBulk` `maxBulk`; Other — Triggered messages `*Chain` тех же
+ * шести каналов. Составная строка включена, если включён хоть один её флаг; нажатие ставит всем её
+ * флагам новое значение. «Unsubscribe from all mailings» — действие: выключает все `*Bulk` и `*Chain`
+ * всех каналов (с `webPush*` и `wallet*`) и строки хоста в Promo и Other, сервисные не трогает.
+ *
+ * Переключатели меняют только экран; «Save changes» активна при отличиях от загруженного и шлёт
+ * только отличающиеся флаги (вместе — `onSaveCustom` для строк хоста). Пока идёт сохранение, кнопка
+ * выключена с загрузчиком, второе нажатие ничего не шлёт. Успех — тост `savedText`; ошибка —
+ * изменения остаются, `onError` и тост `saveErrorText`; тосты — сверху, не поверх Save и
+ * предупреждения. Ушёл насовсем (размонтирован), не сохранив, — изменения теряются; экран поверх и
+ * возврат их не трогают.
+ *
+ * Выключил пользователь последний включённый сервисный канал (и сервисные строки хоста) — снизу
+ * предупреждение (AlertBar) с крестиком; оно ничего не блокирует и не откатывает.
+ *
+ * `check()` отдаёт `false` и для «нет контакта», и для «отписан»: Email и SMS работают, только если
+ * приложение заранее записало контакт покупателя в профиль (`profile.set`).
+ *
+ * Безопасную зону экран не держит: тост — у его верхнего края, предупреждение — у нижнего.
+ */
+export interface PersonalizationSubscriptionsScreenProps extends PersonalizationSubscriptionsTexts {
+  /** Явный инстанс; иначе резолв по shopId через фасад. */
+  sdk?: unknown
+  /** Магазин при нескольких зарегистрированных; без него — единственный. */
+  shopId?: string
+  /**
+   * Код экрана для попапов v3: на каждый показ — `PersonalizationPopups.of(sdk).screenOpened(screenName)`.
+   * По умолчанию `subscriptions`; `null` — не сообщать.
+   */
+  screenName?: string | null
+  /**
+   * На экране ли он. Показ — монтирование и каждый переход в `true`: код экрана на каждый показ;
+   * `check()` — только пока подписки этого покупателя не загружены (первый показ, показ после ошибки
+   * загрузки, другой did или его нет), так что несохранённые изменения переживают экран поверх.
+   * По умолчанию `true`.
+   */
+  active?: boolean
+  /** Строки ссылок с иконкой внешней ссылки; пусто — блока нет. */
+  links?: readonly PersonalizationSubscriptionLink[]
+  /** Нажатие на ссылку; без него — `Linking.openURL(url)`. */
+  onLinkClick?: (url: string) => void
+  /** Контакт (например, адрес поддержки) — блок «Contacts:»; нет — блока нет. */
+  contacts?: string | null
+  /** Нажатие на контакт; без него контакт — обычный текст. */
+  onContactClick?: (contacts: string) => void
+  /** Свои строки хоста; без них — только строки кита. */
+  customRows?: readonly PersonalizationSubscriptionRow[]
+  /**
+   * Сохранение строк хоста: изменённые `id → значение`, одновременно с `manage`. Отклонённый промис
+   * или исключение — ошибка сохранения.
+   */
+  onSaveCustom?: (changes: Record<string, boolean>) => void | Promise<unknown>
+  /** «Назад» в заголовке; без него стрелки нет. */
+  onBack?: () => void
+  /** Ошибка `check()` (кроме неизвестного серверу устройства) или сохранения. */
+  onError?: (error: unknown) => void
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationSubscriptionsScreen: ComponentType<PersonalizationSubscriptionsScreenProps>
+
+// --- Главная кабинета -----------------------------------------------------------------------------
+
+/** Покупатель на главной кабинета — от хоста: без секрета API имени и телефона не отдаёт. */
+export interface PersonalizationAccountProfile {
+  /** Имя; пустое — карточки нет. Инициалы аватара — первые буквы двух первых слов, заглавные. */
+  name: string
+  /** Строка под именем (телефон, почта). */
+  details?: string | null
+  /** Кнопка правки с карандашом; без него её нет. */
+  onEdit?: (() => void) | null
+}
+
+/**
+ * Карта лояльности на главной кабинета — от хоста: бонусы API отдаёт только с секретом и по телефону
+ * участника. Пустые части карты не рисуются.
+ */
+export interface PersonalizationAccountLoyalty {
+  /**
+   * Баланс в шапке карты, обязательный, как на остальных платформах. Строка — как есть («50 550»),
+   * число — без разрядов; пустая строка — шапка без баланса.
+   */
+  balance: string | number
+  /** Подпись баланса, по умолчанию "bonuses" (карта печатает её заглавными). */
+  balanceLabel?: string | null
+  /** Уровень — поле карты под лентой; нет — поля нет. */
+  level?: string | null
+  /** Подпись уровня, по умолчанию "LEVEL". */
+  levelLabel?: string | null
+  /** Номер карты для штрихкода Code 128; нет или не закодировать — штрихкода нет. */
+  code?: string | null
+  /** Сколько штампов закрыто. */
+  stamps?: number | null
+  /** Сколько штампов всего; 0 — ряда нет. */
+  stampsTotal?: number | null
+  /** Логотип в шапке — `source` для Image, как у карты кита. */
+  logoSource?: object | null
+  /** Картинка ленты. */
+  stripeSource?: object | null
+  /** Эмблема уровня поверх ленты. */
+  emblemSource?: object | null
+}
+
+/** Тексты главной кабинета; пустая строка — текст по умолчанию. */
+export interface PersonalizationAccountTexts {
+  /** По умолчанию "Orders". */
+  ordersText?: string
+  /** По умолчанию "Favorites". */
+  favoritesText?: string
+  /** По умолчанию "Messages". */
+  messagesText?: string
+  /** По умолчанию "Reviews". */
+  reviewsText?: string
+  /** По умолчанию "Subscriptions". */
+  subscriptionsText?: string
+  /** По умолчанию "Log out". */
+  logoutText?: string
+  /** Кнопка правки профиля для скринридера, по умолчанию "Edit". */
+  editLabel?: string
+}
+
+/**
+ * Главная кабинета: карточка покупателя (ProfileCard), карта лояльности (LoyaltyCard) и меню кабинета
+ * (MenuItem: Orders, Favorites, Messages, Reviews, Subscriptions, Log out). Заголовка страницы нет,
+ * прокручивается всё содержимое. Данные даёт хост: `profile` и `loyalty` (нет — нет карточки или карты).
+ *
+ * Пункт меню — только с обработчиком; бейдж — число больше нуля (`null` и 0 — без бейджа). Навигацию кит
+ * не делает: избранное и подписки хост открывает сам (обычно экранами кита). «Log out» — действие, без
+ * стрелки: только зовёт `onLogout`, кит ничего не стирает — сбросить покупателя (например,
+ * `deleteUserCredentials`) решает приложение. Ни профиля, ни карты, ни пунктов — пустой экран.
+ *
+ * Безопасную зону экран не держит — её держит рамка хоста.
+ */
+export interface PersonalizationAccountScreenProps extends PersonalizationAccountTexts {
+  /** Явный инстанс; иначе резолв по shopId через фасад. Нужен только для кода экрана попапов: без кода не ищется. */
+  sdk?: unknown
+  /** Магазин при нескольких зарегистрированных; без него — единственный. */
+  shopId?: string
+  /**
+   * Код экрана для попапов v3: на каждый показ — `PersonalizationPopups.of(sdk).screenOpened(screenName)`.
+   * По умолчанию `account`; `null` — не сообщать. Без инстанса SDK экран работает и ничего не сообщает.
+   */
+  screenName?: string | null
+  /**
+   * На экране ли он. Показ — монтирование и каждый переход в `true` (код экрана заново); навигации,
+   * которая держит скрытые экраны смонтированными, — передавать. По умолчанию `true`.
+   */
+  active?: boolean
+  /** Карточка покупателя; `null` — её нет. */
+  profile?: PersonalizationAccountProfile | null
+  /** Карта лояльности; `null` — её нет. */
+  loyalty?: PersonalizationAccountLoyalty | null
+  /** Свойства карты кита поверх собранных из `loyalty` — тонкая настройка (цвета, поля, стиль). */
+  loyaltyCardProps?: Partial<PersonalizationLoyaltyCardProps>
+  /** «Orders» (иконка bags); без него пункта нет. */
+  onOrders?: (() => void) | null
+  /** «Favorites» (heart); без него пункта нет. */
+  onFavorites?: (() => void) | null
+  /** «Messages» (message-center); без него пункта нет. */
+  onMessages?: (() => void) | null
+  /** «Reviews» (star); без него пункта нет. */
+  onReviews?: (() => void) | null
+  /** «Subscriptions» (envelope); без него пункта нет. */
+  onSubscriptions?: (() => void) | null
+  /** «Log out» (log-out, без стрелки); без него пункта нет. Кит сам ничего не стирает. */
+  onLogout?: (() => void) | null
+  /** Бейдж «Orders»: число больше нуля; `null` и 0 — без бейджа. */
+  ordersBadge?: number | null
+  /** Бейдж «Favorites». */
+  favoritesBadge?: number | null
+  /** Бейдж «Messages». */
+  messagesBadge?: number | null
+  /** Бейдж «Reviews». */
+  reviewsBadge?: number | null
+  /** Бейдж «Subscriptions». */
+  subscriptionsBadge?: number | null
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationAccountScreen: ComponentType<PersonalizationAccountScreenProps>
+
+// --- Заказы ---------------------------------------------------------------------------------------
+
+/** Товар заказа. Цена — готовая строка хоста. */
+export interface PersonalizationOrderItem {
+  /** Для `onProductClick`; без id товар не рисуется. */
+  id: string
+  /** Название — для скринридера. */
+  name?: string | null
+  /** Цена под картинкой, как её печатает магазин («1 500 ₽»). */
+  price: string
+  /** Картинка по адресу; `source` главнее. */
+  imageUrl?: string | null
+  /** Картинка как у карточек кита — `source` для Image (например, `require` ассета). */
+  source?: object | number | null
+  /** Количество — бейдж на картинке (`quantityText` экрана); меньше 1 — без бейджа. */
+  quantity: number
+}
+
+/**
+ * Заказ — только от хоста: история заказов API (`orders/by_user`) требует секрет магазина, кит его не
+ * хранит и не шлёт. Даты, статусы словами и способ получения хост форматирует сам.
+ */
+export interface PersonalizationOrder {
+  /** Для колбэков и заголовка (без `number`); без id заказ не рисуется, повтор id — остаётся первый. */
+  id: string
+  /** Номер в заголовке экрана заказа («Order #345»); нет — `id`. */
+  number?: string | null
+  /** Состояние словами: «Being assembled», «Expected on October 7», «Received on September 30». */
+  statusText: string
+  /** Способ получения: «Courier», «Pickup point». */
+  delivery?: string | null
+  /** Цвет полосы, как у карточки заказа; по умолчанию `neutral`. */
+  status?: PersonalizationOrderStatus
+  /** Вкладка «Finished»; иначе «Current». */
+  finished: boolean
+  items: readonly PersonalizationOrderItem[]
+  /** Итоги на экране заказа; нет — блока нет. */
+  totals?: PersonalizationOrderTotals | null
+  /** Кнопка карточки в списке («Rate products»); рисуется, только когда задан `onOrderAction`. */
+  actionText?: string | null
+}
+
+/** Тексты списка заказов; пустая строка — текст по умолчанию. */
+export interface PersonalizationOrdersTexts {
+  /** По умолчанию "Orders". */
+  title?: string
+  /** Вкладка текущих, по умолчанию "Current". */
+  currentText?: string
+  /** Вкладка завершённых, по умолчанию "Finished". */
+  finishedText?: string
+  /** Пустая вкладка текущих, по умолчанию "No current orders". */
+  noCurrentText?: string
+  /** Пустая вкладка завершённых, по умолчанию "No finished orders". */
+  noFinishedText?: string
+  /** Заказов нет совсем, по умолчанию "You haven't ordered anything yet." */
+  emptyText?: string
+  /** Кнопка при пустом списке, по умолчанию "Place an order"; рисуется с `onStartShopping`. */
+  startShoppingText?: string
+  /** Ошибка первой загрузки, по умолчанию "Could not load the orders." */
+  errorText?: string
+  /** По умолчанию "Retry". */
+  retryText?: string
+}
+
+/**
+ * Заказы покупателя: заголовок, вкладки Current / Finished (группа кнопок на всю ширину) и карточки
+ * заказов (`PersonalizationOrderCard`); заголовок прокручивается с содержимым. Заказы даёт хост
+ * загрузчиком `loadOrders`, вкладка — `finished`, порядок — хоста. По умолчанию Current; текущих нет, а
+ * завершённые есть — Finished; выбор пользователя держится и после перезагрузки. Пустая вкладка —
+ * короткий текст по центру (Text/Hint), без иконки и кнопки; заказов нет совсем — состояние кита без
+ * вкладок (иконка bags, текст, «Place an order» с `onStartShopping`). Без загрузчика экран заказов не
+ * знает и показывает Loader, а не «заказов нет»; загрузчик, заданный уже показанному экрану, который ещё
+ * ничего не загрузил, запускает загрузку сразу.
+ *
+ * Загрузка — на каждый показ (статусы меняются). Первая — Loader; её ошибка — текст и «Retry» и
+ * `onError`. Перезагрузка — только после ответа загрузчика: пока она идёт, загруженное остаётся; её сбой
+ * загруженное не прячет — только `onError`. Безопасную зону экран не держит — её держит рамка хоста.
+ */
+export interface PersonalizationOrdersScreenProps extends PersonalizationOrdersTexts {
+  /** Явный инстанс; иначе резолв по shopId через фасад. Нужен только для кода экрана попапов: без кода не ищется. */
+  sdk?: unknown
+  /** Магазин при нескольких зарегистрированных; без него — единственный. */
+  shopId?: string
+  /**
+   * Код экрана для попапов v3: на каждый показ — `PersonalizationPopups.of(sdk).screenOpened(screenName)`.
+   * По умолчанию `orders`; `null` — не сообщать. Без инстанса SDK экран работает и ничего не сообщает.
+   */
+  screenName?: string | null
+  /**
+   * На экране ли он. Показ — монтирование и каждый переход в `true`: загрузка заказов и код экрана
+   * заново; навигации, которая держит скрытые экраны смонтированными, — передавать. По умолчанию `true`.
+   */
+  active?: boolean
+  /**
+   * Загрузчик хоста: на каждый показ. Отклонённый промис, исключение и ответ не-массив — ошибка загрузки.
+   * Задан показанному экрану, который с загрузчиком ещё не грузил, — загрузка сразу; смена одного
+   * загрузчика на другой загрузку не запускает.
+   */
+  loadOrders?: (() => Promise<readonly PersonalizationOrder[]>) | null
+  /** «Назад» в заголовке; без него стрелки нет. */
+  onBack?: () => void
+  /** Нажатие на карточку заказа. */
+  onOrderClick?: (order: PersonalizationOrder) => void
+  /** Нажатие на товар в карточке. */
+  onProductClick?: (order: PersonalizationOrder, item: PersonalizationOrderItem) => void
+  /** Кнопка карточки (`actionText` заказа); без него кнопок нет. */
+  onOrderAction?: (order: PersonalizationOrder) => void
+  /** «Place an order» при пустом списке; без него кнопки нет. */
+  onStartShopping?: () => void
+  /** Ошибка загрузки (и первой, и перезагрузки). */
+  onError?: (error: unknown) => void
+  /**
+   * Бейдж количества товара из целого числа от 1, по умолчанию «1 pc», «2 pcs»; количество меньше 1,
+   * пустая строка или `null` — без бейджа.
+   */
+  quantityText?: (quantity: number) => string | null
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationOrdersScreen: ComponentType<PersonalizationOrdersScreenProps>
+
+/** Тексты экрана заказа; пустая строка — текст по умолчанию. */
+export interface PersonalizationOrderTexts {
+  /** Заголовок: `%s` — номер заказа (нет — id), по умолчанию "Order #%s". */
+  titleFormat?: string
+  /** По умолчанию "Repeat". */
+  repeatText?: string
+  /** По умолчанию "Return". */
+  returnText?: string
+  /** По умолчанию "Cancel". */
+  cancelText?: string
+}
+
+/**
+ * Заказ покупателя: заголовок «Order #345» со стрелкой назад, шапка без рамки (полоса цвета `status`,
+ * `statusText`, `delivery` — Text/Hint), товары (прокручиваются вбок до правого края), итоги
+ * (`PersonalizationOrderTotalsView`) и закреплённая снизу панель: «Repeat», «Return», «Cancel» — Secondary
+ * MD с иконкой, поровну по ширине; длинная подпись обрезается многоточием. Кнопка — только с обработчиком (что можно с заказом, решает хост); ни
+ * одного — нет панели. Ничего не загружает: заказ — готовый `order` хоста. Содержимое прокручивается
+ * над панелью. Безопасную зону экран не держит — её держит рамка хоста.
+ */
+export interface PersonalizationOrderScreenProps extends PersonalizationOrderTexts {
+  /** Явный инстанс; иначе резолв по shopId через фасад. Нужен только для кода экрана попапов: без кода не ищется. */
+  sdk?: unknown
+  /** Магазин при нескольких зарегистрированных; без него — единственный. */
+  shopId?: string
+  /**
+   * Код экрана для попапов v3: на каждый показ — `PersonalizationPopups.of(sdk).screenOpened(screenName)`.
+   * По умолчанию `order`; `null` — не сообщать.
+   */
+  screenName?: string | null
+  /** На экране ли он. Показ — монтирование и каждый переход в `true` (код экрана заново). По умолчанию `true`. */
+  active?: boolean
+  /** Заказ — тот, что пришёл в списке. */
+  order: PersonalizationOrder
+  /** «Назад» в заголовке; без него стрелки нет. */
+  onBack?: () => void
+  /** Нажатие на товар. */
+  onProductClick?: (order: PersonalizationOrder, item: PersonalizationOrderItem) => void
+  /** «Repeat» (arrow-rotate-cw); без него кнопки нет. */
+  onRepeat?: ((order: PersonalizationOrder) => void) | null
+  /** «Return» (arrow-to-top-bar); без него кнопки нет. */
+  onReturn?: ((order: PersonalizationOrder) => void) | null
+  /** «Cancel» (cross-large); без него кнопки нет. */
+  onCancel?: ((order: PersonalizationOrder) => void) | null
+  /** Бейдж количества товара, как у списка: по умолчанию «1 pc», «2 pcs»; меньше 1 — без бейджа. */
+  quantityText?: (quantity: number) => string | null
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationOrderScreen: ComponentType<PersonalizationOrderScreenProps>
+
+// --- Сообщения ------------------------------------------------------------------------------------
+
+/**
+ * Группа сообщений (рассылок) — только от хоста: история уведомлений API (`GET /notifications`) требует
+ * секрет магазина, кит его не хранит и не шлёт. Время хост форматирует сам.
+ */
+export interface PersonalizationInboxGroup {
+  /** Для колбэков и ленты; без id группа не рисуется, повтор id — остаётся первая. */
+  id: string
+  title: string
+  /** Описание: на карточке целиком, в заголовке ленты — одной строкой. */
+  details?: string | null
+  /** Время справа: «Now», «10:35», «20 December 2026». */
+  time?: string | null
+  /** Непрочитанные — бейдж; по умолчанию 0, без бейджа. */
+  unreadCount?: number
+  /** Инициалы аватара; по умолчанию — первая буква названия. */
+  initials?: string | null
+  /** Картинка аватара по адресу; `source` главнее. */
+  imageUrl?: string | null
+  /** Картинка аватара — `source` для Image (например, `require` ассета). */
+  source?: object | number | null
+  /** Подложка аватара, по умолчанию `neutral`. */
+  avatarView?: PersonalizationAvatarView
+}
+
+/** Сообщение ленты — готовые строки хоста. */
+export interface PersonalizationInboxMessage {
+  /** Без id сообщение не рисуется; повтор id — одно сообщение. */
+  id: string
+  text: string
+  title?: string | null
+  /** Время в пузыре: «9:00», «2 min ago». */
+  time?: string | null
+  /**
+   * Подпись дня: «20 December 2026», «Today». Подряд идущие с одинаковой — одна секция; пустая — без подписи.
+   * Кит её не пересчитывает: прошла полночь при открытой ленте — подписи загруженного и страниц, пришедших
+   * после, расходятся до следующего показа.
+   */
+  date: string
+  /** Непрочитанное — уйдёт в `onRead`. По умолчанию `false`. */
+  unread?: boolean
+  /** Нажимается ли при заданном `onMessageClick`. По умолчанию `true`. */
+  clickable?: boolean
+}
+
+/** Страница ленты. */
+export interface PersonalizationInboxPage {
+  /** НОВЫЕ ПЕРВЫМИ, как отдаёт API. Пустая страница — конец ленты. */
+  messages: readonly PersonalizationInboxMessage[]
+  /** Есть ли страница старее. */
+  hasMore: boolean
+}
+
+/** Тексты списка групп; пустая строка — текст по умолчанию. */
+export interface PersonalizationMessagesTexts {
+  /** По умолчанию "Messages". */
+  title?: string
+  /** Кнопка «прочитать все» для скринридера, по умолчанию "Mark all as read". */
+  readAllLabel?: string
+  /** Групп нет, по умолчанию "You have no messages yet." */
+  emptyText?: string
+  /** Ошибка первой загрузки, по умолчанию "Could not load the messages." */
+  errorText?: string
+  /** По умолчанию "Retry". */
+  retryText?: string
+  /** Тост ошибки `onReadAll`, по умолчанию "Could not mark the messages as read. Try again." */
+  readAllErrorText?: string
+}
+
+/**
+ * Сообщения кабинета — центр уведомлений, не чат: заголовок и группы рассылок
+ * (`PersonalizationMessageGroup`) в порядке хоста; заголовок прокручивается с содержимым. Группы даёт хост
+ * загрузчиком `loadGroups`. Без загрузчика — Loader.
+ *
+ * Загрузка — на каждый показ, как у экрана заказов: первая — Loader, её ошибка — текст и «Retry» и
+ * `onError`; перезагрузка загруженное не прячет, её сбой — только `onError`. Безопасную зону экран не
+ * держит — её держит рамка хоста.
+ */
+export interface PersonalizationMessagesScreenProps extends PersonalizationMessagesTexts {
+  /** Явный инстанс; иначе резолв по shopId через фасад. Нужен только для кода экрана попапов: без кода не ищется. */
+  sdk?: unknown
+  /** Магазин при нескольких зарегистрированных; без него — единственный. */
+  shopId?: string
+  /**
+   * Код экрана для попапов v3: на каждый показ — `PersonalizationPopups.of(sdk).screenOpened(screenName)`.
+   * По умолчанию `messages`; `null` — не сообщать.
+   */
+  screenName?: string | null
+  /** На экране ли он. Показ — монтирование и каждый переход в `true`: загрузка групп и код экрана заново. По умолчанию `true`. */
+  active?: boolean
+  /**
+   * Загрузчик хоста: на каждый показ. Отклонённый промис, исключение и ответ не-массив — ошибка загрузки.
+   * Задан показанному экрану, который с загрузчиком ещё не грузил, — загрузка сразу.
+   */
+  loadGroups?: (() => Promise<readonly PersonalizationInboxGroup[]>) | null
+  /** «Назад» в заголовке; без него стрелки нет. */
+  onBack?: () => void
+  /** Нажатие на карточку группы. */
+  onGroupClick?: (group: PersonalizationInboxGroup) => void
+  /**
+   * «Mark all as read» справа в заголовке; кнопка видна только с ним и с непрочитанными. Пока промис не
+   * завершён, она неактивна. Успех — бейджи гаснут и группы грузятся заново; отклонённый — тост и
+   * `onError`. Ответ после ухода с экрана отбрасывается.
+   */
+  onReadAll?: (() => Promise<unknown> | void) | null
+  /** Ошибка загрузки (и первой, и перезагрузки) и `onReadAll`. */
+  onError?: (error: unknown) => void
+  /** Непрочитанные группы для скринридера, по умолчанию «N unread». */
+  unreadLabel?: (count: number) => string
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationMessagesScreen: ComponentType<PersonalizationMessagesScreenProps>
+
+/** Тексты ленты группы; пустая строка — текст по умолчанию. */
+export interface PersonalizationMessageGroupTexts {
+  /** Сообщений нет, по умолчанию "No messages here yet." */
+  emptyText?: string
+  /** Ошибка первой загрузки, по умолчанию "Could not load the messages." */
+  errorText?: string
+  /** По умолчанию "Retry". */
+  retryText?: string
+}
+
+/**
+ * Лента рассылок одной группы: закреплённый заголовок (аватар, название, описание одной строкой) и
+ * сообщения (`PersonalizationMessage`) по датам — старые сверху, новые снизу; открывается у самого нового,
+ * короткая начинается сверху.
+ *
+ * Страницы даёт хост загрузчиком `loadMessages(page)`; прокрутка к верху грузит следующую, прочитанное при
+ * этом не сдвигается. Повторный показ грузит страницу 1 и сливает её с лентой, не пряча её: на своём
+ * отрезке страница 1 — правда; ни одного общего `id` или у известного сообщения другая `date` — лента
+ * заменяется. Другой `group.id` или другой инстанс — лента заново. Безопасную зону
+ * экран не держит — её держит рамка хоста.
+ */
+export interface PersonalizationMessageGroupScreenProps extends PersonalizationMessageGroupTexts {
+  /** Явный инстанс; иначе резолв по shopId через фасад. Нужен только для кода экрана попапов: без кода не ищется. */
+  sdk?: unknown
+  /** Магазин при нескольких зарегистрированных; без него — единственный. */
+  shopId?: string
+  /**
+   * Код экрана для попапов v3: на каждый показ — `PersonalizationPopups.of(sdk).screenOpened(screenName)`.
+   * По умолчанию `message_group`; `null` — не сообщать.
+   */
+  screenName?: string | null
+  /** На экране ли он. Показ — монтирование и каждый переход в `true`: страница 1 и код экрана заново. По умолчанию `true`. */
+  active?: boolean
+  /** Группа — та, что пришла в списке: заголовок и чья лента. */
+  group: PersonalizationInboxGroup
+  /**
+   * Загрузчик страницы хоста; `page` — с 1, 1 — самые новые. Отклонённый промис, исключение и ответ без
+   * массива `messages` — ошибка: первой страницы — на весь экран, следующей — «Retry» над лентой.
+   */
+  loadMessages?: ((page: number) => Promise<PersonalizationInboxPage>) | null
+  /** «Назад» в заголовке; без него стрелки нет. */
+  onBack?: () => void
+  /** Показанные непрочитанные сообщения, каждый `id` один раз за жизнь экрана (ленты этой группы). */
+  onRead?: (messages: PersonalizationInboxMessage[]) => void
+  /** Нажатие на сообщение; без него сообщения не нажимаются. Не нажимаются и сообщения с `clickable: false`. */
+  onMessageClick?: (message: PersonalizationInboxMessage) => void
+  /** Ошибка загрузки любой страницы. */
+  onError?: (error: unknown) => void
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationMessageGroupScreen: ComponentType<PersonalizationMessageGroupScreenProps>
+
+// --- Отзывы: экраны кабинета ---------------------------------------------------------------------
+
+/** Товар, который ждёт отзыва, — от хоста. */
+export interface PersonalizationReviewItem {
+  /** Составляет хост, например заказ и товар. Без id товара в форме нет, повтор id — остаётся первый. */
+  id: string
+  name: string
+  brand?: string | null
+  /** Картинка по адресу; `source` главнее. */
+  imageUrl?: string | null
+  /** Картинка — `source` для Image (например, `require` ассета). */
+  source?: object | number | null
+}
+
+/** Оставленный отзыв — готовые строки хоста. */
+export interface PersonalizationReviewRecord {
+  /** Без id отзыв не рисуется; повтор id — остаётся первый. */
+  id: string
+  /** Название товара. */
+  name: string
+  brand?: string | null
+  /** Картинка товара по адресу; `source` главнее. */
+  imageUrl?: string | null
+  /** Картинка товара — `source` для Image (например, `require` ассета). */
+  source?: object | number | null
+  /** 0…5 целыми звёздами. */
+  rating: number
+  /** «19 September 2026». */
+  date?: string | null
+  /** «10:35» — через черту после даты. */
+  time?: string | null
+  /** «I recommend this product». */
+  recommendation?: string | null
+  /** «Advantages», «Disadvantages», «Comment»… */
+  sections?: readonly PersonalizationReviewSection[]
+  /** `source` картинок: адреса или файлы устройства. Нажатие открывает просмотр. */
+  photos?: readonly (object | number)[]
+  /** Состояние («On moderation», «Published», «Rejected»); без него строки нет. */
+  statusText?: string | null
+  /** Цвет точки состояния, по умолчанию `info`. */
+  status?: PersonalizationStatusProps['status']
+}
+
+/** Страница оставленных отзывов. */
+export interface PersonalizationReviewsPage {
+  /** Новые первыми. Пустая страница — конец списка. */
+  reviews: readonly PersonalizationReviewRecord[]
+  /** Есть ли следующая страница. По умолчанию `false`. */
+  hasMore?: boolean
+  /** Сколько отзывов всего; `null` — «Showed 10 from 55» не рисуется. */
+  total?: number | null
+  /** Сколько товаров ждёт отзыва; берётся из страницы 1. По умолчанию 0. */
+  waitingCount?: number
+}
+
+/** Тексты экрана отзывов; пустая строка — текст по умолчанию. */
+export interface PersonalizationReviewsTexts {
+  /** По умолчанию "Reviews". */
+  title?: string
+  /** По умолчанию "Waiting for your reviews". */
+  waitingText?: string
+  /** По умолчанию "Your reviews". */
+  yourReviewsText?: string
+  /** По умолчанию "Showed". */
+  countPrefix?: string
+  /** По умолчанию "from". */
+  countSeparator?: string
+  /** По умолчанию "Load more". */
+  loadMoreText?: string
+  /** Тост ошибки следующей страницы, по умолчанию "Could not load more reviews. Try again." */
+  loadMoreErrorText?: string
+  /** По умолчанию "You have not left any reviews yet." */
+  emptyText?: string
+  /** По умолчанию "Start shopping". */
+  startShoppingText?: string
+  /** Ошибка первой загрузки, по умолчанию "Could not load the reviews." */
+  errorText?: string
+  /** По умолчанию "Retry". */
+  retryText?: string
+  /** Стрелка «назад» для скринридера, по умолчанию "Back". */
+  backLabel?: string
+}
+
+/**
+ * Отзывы покупателя (Figma PersonalAccount / Reviews / My reviews): строка «Waiting for your reviews» с
+ * числом, оставленные отзывы (`PersonalizationUserReview`) через линию, «Showed 10 from 55» и «Load more»;
+ * заголовок прокручивается с содержимым. Отзывы даёт хост загрузчиком `loadReviews(page)`. Без загрузчика —
+ * Loader. Фото открываются в просмотре без удаления.
+ *
+ * Загрузка — на каждый показ, как у экрана заказов: первая — Loader, её ошибка — текст и «Retry» и
+ * `onError`. Повторный показ грузит страницу 1, не пряча список: та же — обновляются только `waitingCount` и
+ * `total`, другая — заменяет весь список; её сбой — только `onError`. Безопасную зону экран не держит — её
+ * держит рамка хоста.
+ */
+export interface PersonalizationReviewsScreenProps extends PersonalizationReviewsTexts {
+  /** Явный инстанс; иначе резолв по shopId через фасад. Нужен только для кода экрана попапов: без кода не ищется. */
+  sdk?: unknown
+  /** Магазин при нескольких зарегистрированных; без него — единственный. */
+  shopId?: string
+  /**
+   * Код экрана для попапов v3: на каждый показ — `PersonalizationPopups.of(sdk).screenOpened(screenName)`.
+   * По умолчанию `reviews`; `null` — не сообщать.
+   */
+  screenName?: string | null
+  /** На экране ли он. Показ — монтирование и каждый переход в `true`: страница 1 и код экрана заново. По умолчанию `true`. */
+  active?: boolean
+  /**
+   * Загрузчик страницы хоста; `page` — с 1. Отклонённый промис, исключение и ответ без массива `reviews` —
+   * ошибка: первой страницы — на весь экран, следующей — тост, а «Load more» снова активна.
+   */
+  loadReviews?: ((page: number) => Promise<PersonalizationReviewsPage>) | null
+  /** «Назад» в заголовке; без него стрелки нет. */
+  onBack?: () => void
+  /** Нажатие на «Waiting for your reviews»: форму отзыва открывает хост. Без него строки нет. */
+  onWaitingClick?: (() => void) | null
+  /** Нажатие на товар отзыва; без него товар не нажимается. */
+  onProductClick?: ((review: PersonalizationReviewRecord) => void) | null
+  /** «Start shopping», когда нет ни отзывов, ни ждущих; без него кнопки нет. */
+  onStartShopping?: (() => void) | null
+  /** Ошибка загрузки любой страницы. */
+  onError?: (error: unknown) => void
+  /** Подпись звёзд для скринридера, по умолчанию «N/5». */
+  ratingLabel?: (rating: number) => string
+  /** Подпись фото для скринридера (номер с единицы), по умолчанию «Photo 2 of 5». */
+  photoLabel?: (number: number, count: number) => string
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+
+export interface PersonalizationReviewsScreenHandle {
+  /**
+   * Отзывы изменились, пока экран на виду: страница 1 заново, список не прячется. Код экрана попапам не
+   * сообщается. Не на виду — ничего: загрузит следующий показ.
+   */
+  reload(): void
+}
+
+export const PersonalizationReviewsScreen: ForwardRefExoticComponent<
+  PersonalizationReviewsScreenProps & RefAttributes<PersonalizationReviewsScreenHandle>
+>
+
+/** Введённый отзыв. */
+export interface PersonalizationReviewForm {
+  /** 1…5. */
+  rating: number
+  /** Рекомендует ли; `null` — не выбрано. */
+  recommended: boolean | null
+  /** Тексты без пробелов по краям; пустое — `''`. */
+  advantages: string
+  disadvantages: string
+  comment: string
+  /** Фото — как их отдал `onAddPhotos`; без него — пусто. */
+  photos: (object | number)[]
+}
+
+/**
+ * Ответ отправки хоста: `ok` — отзыв отправлен; `error` — нет: экран показывает `message` (без него — свой
+ * `sendErrorText`) тостом и отдаёт ответ в `onError`. Отклонённый промис и исключение — `error` без
+ * сообщения, в `onError` уходит само исключение. Строка `'ok'` тоже принимается.
+ */
+export type PersonalizationReviewSubmitResult = { readonly type: 'ok' } | { readonly type: 'error'; readonly message?: string }
+
+/** Готовые ответы: `PersonalizationReviewSubmitResult.ok`, `.error('The review was not accepted')`. */
+export const PersonalizationReviewSubmitResult: {
+  readonly ok: PersonalizationReviewSubmitResult
+  error(message?: string | null): PersonalizationReviewSubmitResult
+}
+
+/** Тексты формы отзыва; пустая строка — текст по умолчанию. */
+export interface PersonalizationNewReviewTexts {
+  /** По умолчанию "New review". */
+  title?: string
+  /** Звёзды для скринридера, по умолчанию "Your rating". */
+  ratingLabel?: string
+  /** По умолчанию "Would you recommend this product?" */
+  recommendPlaceholder?: string
+  /** По умолчанию "I recommend this product". */
+  recommendText?: string
+  /** По умолчанию "I do not recommend this product". */
+  notRecommendText?: string
+  /** По умолчанию "Advantages". */
+  advantagesLabel?: string
+  /** По умолчанию "Disadvantages". */
+  disadvantagesLabel?: string
+  /** По умолчанию "Comment". */
+  commentLabel?: string
+  /** По умолчанию "Product photos"; рисуется с `onAddPhotos`. */
+  photosTitle?: string
+  /** `%s` — `maxPhotos`; по умолчанию "Up to %s photos". */
+  photosHintFormat?: string
+  /** По умолчанию "Send review". */
+  sendText?: string
+  /** По умолчанию "Previous". */
+  previousText?: string
+  /** По умолчанию "Next". */
+  nextText?: string
+  /** Тост после `ok`, по умолчанию "Thank you! Your review has been sent." */
+  sentText?: string
+  /** Тост после `error` без сообщения, по умолчанию "Could not send the review. Try again." */
+  sendErrorText?: string
+  /** Товаров не осталось, по умолчанию "You have reviewed everything." */
+  finishedText?: string
+  /** Подписи для скринридера: "Back", "Add photo", "Remove photo", "Close" (подложка меню). */
+  backLabel?: string
+  addPhotoLabel?: string
+  removePhotoLabel?: string
+  closeLabel?: string
+}
+
+/**
+ * Отзыв о купленном товаре (Figma PersonalAccount / Reviews / New review): товар, звёзды (обязательны),
+ * рекомендация из двух вариантов, «Advantages», «Disadvantages», «Comment», фото, «Send review» и переходы
+ * «Previous» / «Next» по `items`; кнопки прокручиваются с формой. Введённое по каждому товару помнится, пока
+ * экран жив. Отзыв шлёт обработчик хоста `submit`; отправленный товар уходит из формы, показан следующий, а
+ * нет его — предыдущий; не осталось никого — «You have reviewed everything.» и `onFinished`.
+ *
+ * Блок фото — только с `onAddPhotos`: выбор снимков и доступ к ним — дело хоста. Безопасную зону экран не
+ * держит. Клавиатура — как у экрана персональных данных; прокрутка пальцем и касание мимо её закрывают.
+ */
+export interface PersonalizationNewReviewScreenProps extends PersonalizationNewReviewTexts {
+  /**
+   * Явный инстанс; иначе резолв по shopId через фасад. Нужен для кода экрана попапов: без кода не ищется.
+   * Сменился (без него — `shopId`) — форма заново: черновики и отправленные забыты, поздний ответ прежней
+   * отправки ничего не меняет, хосту о нём не сообщается, `onFinished` тоже.
+   */
+  sdk?: unknown
+  /** Магазин при нескольких зарегистрированных; без него — единственный. */
+  shopId?: string
+  /**
+   * Код экрана для попапов v3: на каждый показ — `PersonalizationPopups.of(sdk).screenOpened(screenName)`.
+   * По умолчанию `new_review`; `null` — не сообщать.
+   */
+  screenName?: string | null
+  /** На экране ли он. Показ — монтирование и каждый переход в `true` (код экрана заново). По умолчанию `true`. */
+  active?: boolean
+  /**
+   * Товары, которые ждут отзыва, по порядку хоста. Новый список: показанный товар остаётся, если он в нём
+   * есть, иначе — ближайший; черновики исчезнувших забываются. Пока отзыв уходит, список ждёт ответа.
+   * Отправленный товар в форму не возвращается, даже если он ещё в списке.
+   */
+  items: readonly PersonalizationReviewItem[]
+  /** С какого товара открыть; без него (или если его нет) — с первого. */
+  startItemId?: string | null
+  /** Отправка хоста. Без неё «Send review» неактивна, в лог — одно предупреждение. */
+  submit?: ((item: PersonalizationReviewItem, form: PersonalizationReviewForm) => Promise<PersonalizationReviewSubmitResult | 'ok'>) | null
+  /** Отзыв отправлен (`ok`) — один раз на отправку. */
+  onSubmitted?: (item: PersonalizationReviewItem, form: PersonalizationReviewForm) => void
+  /** Отправлен последний товар: хост закрывает экран. Экран не на виду — при следующем показе. */
+  onFinished?: () => void
+  /**
+   * Выбор фото хоста: не больше `remaining` `source` картинок (лишние отбрасываются), пустой список —
+   * передумал. Кит разрешений не просит. Пока выбор идёт, второго вызова нет, а «Send review» неактивна.
+   * Снимки достаются товару, для которого их выбирали. Без него блока фото нет.
+   */
+  onAddPhotos?: ((remaining: number) => Promise<readonly (object | number)[]>) | null
+  /** По умолчанию 5. */
+  maxPhotos?: number
+  /** «Назад» в заголовке; без него стрелки нет. О неотправленном экран не спрашивает. */
+  onBack?: () => void
+  /** Отзыв не отправлен (исключение или ответ `{ type: 'error', message? }`) или не удался `onAddPhotos`. */
+  onError?: (error: unknown) => void
+  /** Подпись фото для скринридера (номер с единицы), по умолчанию «Photo 2 of 5». */
+  photoLabel?: (number: number, count: number) => string
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationNewReviewScreen: ComponentType<PersonalizationNewReviewScreenProps>
+
+// --- Вход и регистрация по SMS-коду -------------------------------------------------------------
+
+/** Зачем покупателю код: вход (PersonalizationLoginScreen) или регистрация (PersonalizationRegistrationScreen). */
+export type PersonalizationAuthPurpose = 'login' | 'registration'
+
+/**
+ * Ответ источника кодов: `ok` — код отправлен / верный; `wrongCode` — код неверный (только у `checkCode`,
+ * от `sendCode` он — ошибка без сообщения); `error` — запрос не удался: экран показывает `message` (без
+ * него — свой `errorText`) тостом сверху и отдаёт ответ в `onError`. Отклонённый промис и исключение —
+ * `error` без сообщения, в `onError` уходит само исключение. Строки `'ok'` и `'wrongCode'` тоже принимаются.
+ */
+export type PersonalizationAuthResult =
+  | { readonly type: 'ok' }
+  | { readonly type: 'wrongCode' }
+  | { readonly type: 'error'; readonly message?: string }
+
+/** Готовые ответы: `PersonalizationAuthResult.ok`, `.wrongCode`, `.error('Too many attempts')`. */
+export const PersonalizationAuthResult: {
+  readonly ok: PersonalizationAuthResult
+  readonly wrongCode: PersonalizationAuthResult
+  error(message?: string | null): PersonalizationAuthResult
+}
+
+/** Анкета регистрации, как её заполнил покупатель, без пробелов по краям. */
+export interface PersonalizationRegistrationForm {
+  name: string
+  phone: string
+  /** Не введён — `null`. */
+  email: string | null
+  /** «I want to receive news and offers». */
+  newsletter: boolean
+}
+
+/**
+ * Источник кодов подтверждения — хост: его бэкенд или OTP программы лояльности на доверенной стороне
+ * (`otp/send`, `otp/check` требуют секрет магазина, кит его не держит и сервер PersonaClick сам не зовёт).
+ * Общий у экранов входа и регистрации. Ответ, пришедший после ухода с шага или с экрана, экран не читает.
+ */
+export interface PersonalizationAuthSource {
+  /** Отправить SMS с кодом на `phone` — номер, как его ввёл покупатель (без пробелов по краям). */
+  sendCode(phone: string, purpose: PersonalizationAuthPurpose): Promise<PersonalizationAuthResult | 'ok' | 'wrongCode'>
+  /**
+   * Проверить `code` для `phone`. У регистрации `form` — анкета (её же экран отдаёт в `onRegistered` после
+   * успеха), у входа — `null`.
+   */
+  checkCode(
+    phone: string,
+    code: string,
+    purpose: PersonalizationAuthPurpose,
+    form: PersonalizationRegistrationForm | null,
+  ): Promise<PersonalizationAuthResult | 'ok' | 'wrongCode'>
+}
+
+/** Тексты шага кода, общие у входа и регистрации; пустая строка — текст по умолчанию. */
+export interface PersonalizationAuthCodeTexts {
+  /** `%s` — телефон (`formatPhone`), по умолчанию "We sent an SMS with a confirmation code to %s". */
+  codeSentFormat?: string
+  /** По умолчанию "Confirm". */
+  confirmText?: string
+  /** Ссылка повтора после отсчёта, по умолчанию "Send the code again". */
+  resendText?: string
+  /** `%s` — секунды до повтора, по умолчанию "Resend code in %s s". */
+  resendInFormat?: string
+  /** Ошибка поля кода, по умолчанию "Wrong code". */
+  wrongCodeText?: string
+  /** Ошибка источника без своего сообщения, по умолчанию "Something went wrong. Try again." */
+  errorText?: string
+  /** Поле кода для скринридера, по умолчанию "Confirmation code". */
+  codeLabel?: string
+  /** Стрелка «назад» для скринридера, по умолчанию "Back". */
+  backLabel?: string
+}
+
+/** Тексты входа; пустая строка — текст по умолчанию. */
+export interface PersonalizationLoginTexts extends PersonalizationAuthCodeTexts {
+  /** По умолчанию "Log in". */
+  title?: string
+  /** По умолчанию "Phone". */
+  phoneLabel?: string
+  /** По умолчанию нет. */
+  phonePlaceholder?: string
+  /** По умолчанию "Get code". */
+  getCodeText?: string
+  /** По умолчанию "Create an account"; рисуется с `onRegister`. */
+  registerText?: string
+  /** Пустой телефон без `validatePhone`, по умолчанию "Enter your phone number". */
+  emptyPhoneText?: string
+}
+
+/**
+ * ref экранов входа и регистрации. Системная кнопка «назад» Android экран берёт сам (`BackHandler`, пока
+ * `active`); свайп назад iOS и любое своё «назад» хоста — у его навигатора: хост сначала зовёт `goBack()`.
+ */
+export interface PersonalizationAuthScreenHandle {
+  /**
+   * Шаг назад внутри экрана: с кода — к телефону (анкете), на успехе регистрации — «Continue»
+   * (`onRegistered`). `true` — экран сделал шаг сам, `false` — шага нет (первый шаг, успех без
+   * `onRegistered`): уходить с экрана хосту. Экран закончен (вход после `ok`, регистрация после
+   * «Continue») — `true` и ничего: хост уже уводит с экрана, второго ухода нет.
+   */
+  goBack(): boolean
+  /**
+   * Код, который хост получил сам (SMS Retriever, User Consent и т. п.): на шаге кода — то же, что ввод
+   * покупателя: цифры встают в ячейки вместо набранного, целый код сразу уходит на проверку. Пока идёт
+   * проверка, после `ok` и на других шагах — ничего; тот же код ещё раз не проверяется. Колбэки поля кода
+   * экран держит сам: подставлять код — только так.
+   */
+  fillCode(code: string): void
+}
+
+/** Общие свойства экранов входа и регистрации. */
+export interface PersonalizationAuthScreenProps {
+  /** Явный инстанс; иначе резолв по shopId через фасад. Нужен только для кода экрана попапов: без кода не ищется. */
+  sdk?: unknown
+  /** Магазин при нескольких зарегистрированных; без него — единственный. */
+  shopId?: string
+  /**
+   * На экране ли он. Показ — монтирование и каждый переход в `true` (код экрана заново); системная кнопка
+   * «назад» Android ходит по шагам, только пока он `true` (`goBack()` из ref — всегда). Фокус в поле кода
+   * (и клавиатура) — тоже только на показанном экране: ответ, пришедший, пока экран накрыт другим, меняет
+   * шаг, а фокус — при следующем показе; отсчёт повтора тикает только на показанном экране и считается от
+   * часов. По умолчанию `true`.
+   */
+  active?: boolean
+  /** Источник кодов хоста. Без него поля видны, кнопка неактивна, в лог — одно предупреждение. */
+  source?: PersonalizationAuthSource | null
+  /** Стрелка «назад» на первом шаге; без него стрелки нет. На шаге кода стрелка — к первому шагу. */
+  onBack?: () => void
+  /** Ошибка источника: исключение (отклонённый промис) или ответ `{ type: 'error', message? }`. */
+  onError?: (error: unknown) => void
+  /** Проверка телефона: текст ошибки или `null`. Без неё — пусто / не пусто. */
+  validatePhone?: (phone: string) => string | null | undefined
+  /** Телефон в тексте шага кода; по умолчанию как введён. */
+  formatPhone?: (phone: string) => string
+  /**
+   * Цифр в коде: столько ячеек у поля кода; «Confirm» активна и код уходит в `checkCode`, когда набраны
+   * все, `fillCode` берёт столько же. По умолчанию 6; не число или меньше 1 — 6, дробное — вниз.
+   */
+  codeLength?: number
+  /** Подпись хоста мелким текстом (SM, Text/Hint) по центру под шагом. */
+  noteText?: string | null
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+
+/**
+ * Вход по телефону и SMS-коду: шаг «телефон» (заголовок «Log in», поле «Phone», «Get code», «Create an
+ * account» с `onRegister`), `sendCode(phone, 'login')`, шаг «код» (в 16 под заголовком: `check-rosette` 80
+ * Semantic/Success, текст с телефоном, поле кода, «Confirm», строка повтора 28 — отсчёт с 30 с Text/Hint, потом
+ * ссылка «Send the code again» Brand/Primary; шаг 16), после `ok` — `onSignedIn(phone)`. Пароля нет.
+ * «Назад» на шаге кода (стрелка, системная кнопка Android, `goBack()` из ref) — к телефону. Свайп назад iOS
+ * — жест навигатора хоста: хост зовёт `goBack()` (см. PersonalizationAuthScreenHandle). Кит ничего о входе
+ * не хранит. Так же у регистрации:
+ * Клавиатура: на Android, где окно рисуется от края до края и не сжимается, экран, пока она открыта,
+ * оставляет под собой место на свою часть под ней (хост, который сам поднимает экран, например
+ * `KeyboardAvoidingView`, лишнего места не получает); клавиатура, сменившая высоту не закрываясь (Next из
+ * текстовой в телефонную), до своего закрытия может немного закрывать низ или оставлять зазор — React Native
+ * на Android 11+ о новой высоте не сообщает.
+ */
+export interface PersonalizationLoginScreenProps extends PersonalizationAuthScreenProps, PersonalizationLoginTexts {
+  /**
+   * Код экрана для попапов v3: на каждый показ — `PersonalizationPopups.of(sdk).screenOpened(screenName)`.
+   * По умолчанию `login`; `null` — не сообщать. Без инстанса SDK экран работает и ничего не сообщает.
+   */
+  screenName?: string | null
+  /**
+   * Код верный: телефон, как его ввёл покупатель. Один раз на экран: после `ok` шаг кода заперт (поле,
+   * «Confirm» и повтор выключены) и остановлен (отсчёт стоит, у поля нет фокуса и клавиатуры), «назад»
+   * ничего не делает — хост уводит с экрана; войти снова — новый экран.
+   */
+  onSignedIn?: (phone: string) => void
+  /** «Create an account»; без него ссылки нет. Пока идёт `sendCode`, ссылка неактивна. */
+  onRegister?: () => void
+}
+export const PersonalizationLoginScreen: ForwardRefExoticComponent<PersonalizationLoginScreenProps & RefAttributes<PersonalizationAuthScreenHandle>>
+
+/** Тексты регистрации; пустая строка — текст по умолчанию. */
+export interface PersonalizationRegistrationTexts extends PersonalizationAuthCodeTexts {
+  /** По умолчанию "Sign up". */
+  title?: string
+  /** По умолчанию "Name". */
+  nameLabel?: string
+  /** По умолчанию "Phone". */
+  phoneLabel?: string
+  /** По умолчанию "E-mail". */
+  emailLabel?: string
+  namePlaceholder?: string
+  phonePlaceholder?: string
+  emailPlaceholder?: string
+  /** Обязательное согласие, по умолчанию "I agree to the processing of personal data". */
+  consentText?: string
+  /** Рассылки, по умолчанию "I want to receive news and offers". */
+  newsletterText?: string
+  /** По умолчанию "Sign up". */
+  signUpText?: string
+  /** По умолчанию "Enter your name". */
+  emptyNameText?: string
+  /** Пустой телефон без `validatePhone`, по умолчанию "Enter your phone number". */
+  emptyPhoneText?: string
+  /** По умолчанию "Enter a valid e-mail". */
+  invalidEmailText?: string
+  /** По умолчанию "You are registered". */
+  successText?: string
+  /** По умолчанию "Continue"; рисуется с `onRegistered`. */
+  continueText?: string
+}
+
+/**
+ * Регистрация: анкета (Name, Phone, E-mail — необязательный; согласие — обязательное, без него «Sign up»
+ * неактивна; рассылки), ошибки под полями (как «Form error»), `sendCode(phone, 'registration')`, шаг кода
+ * (общий со входом; `checkCode` получает анкету 4-м параметром), успех (`check-rosette` 80 Semantic/Success,
+ * «You are registered», «Continue» → `onRegistered(form)`; в макете успеха только иконка, текст и кнопка —
+ * чтобы с успеха можно было уйти). «Назад» на шаге кода — к анкете; системная кнопка Android и `goBack()` на
+ * успехе — «Continue». Свайп назад iOS — у навигатора хоста: хост зовёт `goBack()`.
+ */
+export interface PersonalizationRegistrationScreenProps extends PersonalizationAuthScreenProps, PersonalizationRegistrationTexts {
+  /**
+   * Код экрана для попапов v3: на каждый показ — `PersonalizationPopups.of(sdk).screenOpened(screenName)`.
+   * По умолчанию `registration`; `null` — не сообщать.
+   */
+  screenName?: string | null
+  /**
+   * «Continue» на успехе: анкета; без него кнопки нет. Один раз на экран: второе нажатие, системная кнопка
+   * «назад» и `goBack()` после него ничего не делают.
+   */
+  onRegistered?: (form: PersonalizationRegistrationForm) => void
+}
+export const PersonalizationRegistrationScreen: ForwardRefExoticComponent<
+  PersonalizationRegistrationScreenProps & RefAttributes<PersonalizationAuthScreenHandle>
+>
+
+// --- Персональные данные -----------------------------------------------------------------------
+
+/**
+ * Персональные данные покупателя: все четыре поля строками, без пробелов по краям; пустое — `''`. Их же
+ * хост даёт экрану начальными (`profile`), экран отдаёт в `save` и `onSaved`.
+ */
+export interface PersonalizationProfileForm {
+  firstName: string
+  lastName: string
+  phone: string
+  email: string
+}
+
+/**
+ * Ответ сохранения хоста: `ok` — сохранено; `error` — не сохранено: экран показывает `message` (без него
+ * — свой `saveErrorText`) тостом сверху и отдаёт ответ в `onError`. Отклонённый промис и исключение —
+ * `error` без сообщения, в `onError` уходит само исключение. Строка `'ok'` тоже принимается.
+ */
+export type PersonalizationProfileSaveResult = { readonly type: 'ok' } | { readonly type: 'error'; readonly message?: string }
+
+/** Готовые ответы: `PersonalizationProfileSaveResult.ok`, `.error('The phone is taken')`. */
+export const PersonalizationProfileSaveResult: {
+  readonly ok: PersonalizationProfileSaveResult
+  error(message?: string | null): PersonalizationProfileSaveResult
+}
+
+/** Тексты экрана персональных данных; пустая строка — текст по умолчанию. */
+export interface PersonalizationProfileEditTexts {
+  /** По умолчанию "Personal info". */
+  title?: string
+  /** По умолчанию "First name". */
+  firstNameLabel?: string
+  /** По умолчанию "Last name". */
+  lastNameLabel?: string
+  /** По умолчанию "Phone". */
+  phoneLabel?: string
+  /** По умолчанию "E-mail". */
+  emailLabel?: string
+  firstNamePlaceholder?: string
+  lastNamePlaceholder?: string
+  phonePlaceholder?: string
+  emailPlaceholder?: string
+  /** По умолчанию "Confirm e-mail"; рисуется с `onConfirmEmail`. */
+  confirmEmailText?: string
+  /** По умолчанию "Save". */
+  saveText?: string
+  /** Тост после `ok`, по умолчанию "Changes saved". */
+  savedText?: string
+  /** Тост после `error` без сообщения, по умолчанию "Could not save the changes. Try again." */
+  saveErrorText?: string
+  /** Пустое имя, по умолчанию "Enter your name" (как у регистрации). */
+  emptyFirstNameText?: string
+  /** По умолчанию "Enter a valid e-mail". */
+  invalidEmailText?: string
+  /** Галочка «подтверждено» для скринридера, по умолчанию "Verified". */
+  verifiedLabel?: string
+  /** Стрелка «назад» для скринридера, по умолчанию "Back". */
+  backLabel?: string
+}
+
+/**
+ * Персональные данные (Figma PersonalAccount / Profile edit): заголовок «Personal info» со стрелкой назад,
+ * аватар LG 80 по центру (инициалы из имени и фамилии — правило карточки профиля), поля MD с подписью через
+ * 16 — «First name» (обязательное), «Last name», «Phone» (пустой допустим), «E-mail» (необязательный,
+ * `x@y.z`), «Confirm e-mail» (Secondary MD) — и закреплённая снизу панель 80 с «Save» (Primary LG 48).
+ * Пароля нет: вход в ките — по SMS-коду. Галочка `check-rosette-fill` Semantic/Success в конце телефона и
+ * e-mail — признак хоста, пока значение не изменено.
+ *
+ * Ничего не загружает и не хранит: имени и телефона без секрета API не отдаёт — данные и сохранение
+ * хоста. «Save» активна, только если что-то изменено; нажатие — проверка (ошибки под полями, правка поля
+ * снимает свою, фокус — в первое поле с ошибкой), потом `save(form)`: кнопка с загрузчиком, поля выключены
+ * и правок не берут, второго вызова нет. `ok` — тост
+ * «Changes saved», сохранённое — новые исходные, `onSaved(form)`; `error` — тост, поля как ввёл покупатель.
+ * Ответ после ухода с экрана не читается; новые данные хоста, пришедшие до ответа, остаются на экране.
+ * Безопасную зону экран не держит.
+ * Клавиатура: на Android, где окно рисуется от края до края и не сжимается, экран, пока она открыта,
+ * оставляет под собой место на свою часть под ней (хост, который сам поднимает экран, например
+ * `KeyboardAvoidingView`, лишнего места не получает); клавиатура, сменившая высоту не закрываясь (Next из
+ * текстовой в телефонную), до своего закрытия может немного закрывать низ или оставлять зазор — React Native
+ * на Android 11+ о новой высоте не сообщает.
+ */
+export interface PersonalizationProfileEditScreenProps extends PersonalizationProfileEditTexts {
+  /** Явный инстанс; иначе резолв по shopId через фасад. Нужен только для кода экрана попапов: без кода не ищется. */
+  sdk?: unknown
+  /** Магазин при нескольких зарегистрированных; без него — единственный. */
+  shopId?: string
+  /**
+   * Код экрана для попапов v3: на каждый показ — `PersonalizationPopups.of(sdk).screenOpened(screenName)`.
+   * По умолчанию `profile`; `null` — не сообщать.
+   */
+  screenName?: string | null
+  /** На экране ли он. Показ — монтирование и каждый переход в `true` (код экрана заново). По умолчанию `true`. */
+  active?: boolean
+  /**
+   * Начальные значения полей. Новые данные хоста — другие значения полей, а не просто новый объект и не
+   * другой вывод `formatPhone`, — заменяют поля и сбрасывают правки покупателя. Сменившиеся `phoneVerified`
+   * или `emailVerified` — не новые данные: меняется только галочка, правки остаются. Тот же телефон,
+   * набранный в другом виде и равный записи хоста после его нормализации, — новых данных нет: в поле он
+   * остаётся как набран (без галочки), пока экран не откроют снова.
+   */
+  profile?: Partial<PersonalizationProfileForm> | null
+  /**
+   * Телефон `profile` подтверждён: галочка в поле, пока он не изменён. По умолчанию `false`. Смена признака
+   * правок не сбрасывает; сменённый во время сохранения остаётся после `ok`.
+   */
+  phoneVerified?: boolean
+  /**
+   * E-mail `profile` подтверждён: галочка в поле, пока он не изменён; «Confirm e-mail» нет. По умолчанию
+   * `false`. Смена признака правок не сбрасывает; сменённый во время сохранения остаётся после `ok`.
+   */
+  emailVerified?: boolean
+  /** Картинка аватара, как у карточки профиля; пока её нет (или не загрузилась) — инициалы. */
+  avatar?: { source?: object; view?: 'neutral' | 'info' | 'success' | 'warning' | 'danger' } | null
+  /**
+   * Сохранение хоста: анкета без пробелов по краям; телефон, который покупатель не менял, — ровно как в
+   * `profile`, не через `formatPhone`. Без него «Save» неактивна, в лог — одно предупреждение.
+   * Ответ после ухода с экрана (размонтирован) не читается. Хост может записать сохранённое и дать его
+   * новым `profile` до ответа: тост и `onSaved` — по ответу, на экране — его данные.
+   */
+  save?: ((form: PersonalizationProfileForm) => Promise<PersonalizationProfileSaveResult | 'ok'>) | null
+  /** Сохранено (`ok`): анкета, которая ушла в `save`. Колбэки — те, что у экрана к моменту ответа. */
+  onSaved?: (form: PersonalizationProfileForm) => void
+  /**
+   * «Confirm e-mail»: e-mail без пробелов по краям. Кнопка — только с ним, у верного непустого e-mail,
+   * который не подтверждён или изменён. API подтверждения e-mail у PersonaClick нет — это действие хоста.
+   */
+  onConfirmEmail?: ((email: string) => void) | null
+  /** «Назад» в заголовке; без него стрелки нет. Несохранённое экран не спрашивает. */
+  onBack?: () => void
+  /** Сохранение не удалось: исключение (отклонённый промис) или ответ `{ type: 'error', message? }`. */
+  onError?: (error: unknown) => void
+  /**
+   * Проверка непустого телефона: текст ошибки или `null` — тот телефон, что уйдёт в `save` (нетронутый — как
+   * в `profile`). Без неё — любой; пустой телефон допустим всегда. Ошибки — фокус в первое поле с ошибкой.
+   */
+  validatePhone?: (phone: string) => string | null | undefined
+  /**
+   * Телефон `profile` в поле; по умолчанию как дан. Набранный покупателем — как набран. Стал показывать
+   * иначе — меняется только нетронутый телефон, правки остаются.
+   */
+  formatPhone?: (phone: string) => string
+  renderIcon?: (svg: string, color: string, size: number) => ReactNode
+  style?: object
+}
+export const PersonalizationProfileEditScreen: ComponentType<PersonalizationProfileEditScreenProps>
 
 /** Колбэки и тексты виджета сторис — и у компонента, и у `PersonalizationStories.show()`. */
 export interface PersonalizationStoriesOptions extends PersonalizationStoriesTexts {

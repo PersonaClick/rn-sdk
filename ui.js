@@ -39,6 +39,7 @@ export {
   Button as PersonalizationButton,
   ButtonGroup as PersonalizationButtonGroup,
   InputField as PersonalizationInputField,
+  CodeField as PersonalizationCodeField,
   Title as PersonalizationTitle,
   Link as PersonalizationLink,
   Accordion as PersonalizationAccordion,
@@ -87,6 +88,7 @@ export {
   CartItem as PersonalizationCartItem,
   OrderProduct as PersonalizationOrderProduct,
   OrderCard as PersonalizationOrderCard,
+  OrderTotalsView as PersonalizationOrderTotalsView,
   ProfileCard as PersonalizationProfileCard,
   MessageGroup as PersonalizationMessageGroup,
   Message as PersonalizationMessage,
@@ -123,8 +125,61 @@ export {
   RecommenderBlock as PersonalizationRecommenderBlock,
   SearchResultsScreen as PersonalizationSearchResultsScreen,
   CategoryScreen as PersonalizationCategoryScreen,
+  FavoritesScreen as PersonalizationFavoritesScreen,
+  SubscriptionsScreen as PersonalizationSubscriptionsScreen,
+  AccountScreen as PersonalizationAccountScreen,
+  OrdersScreen as PersonalizationOrdersScreen,
+  OrderScreen as PersonalizationOrderScreen,
+  MessagesScreen as PersonalizationMessagesScreen,
+  MessageGroupScreen as PersonalizationMessageGroupScreen,
+  ReviewsScreen as PersonalizationReviewsScreen,
+  NewReviewScreen as PersonalizationNewReviewScreen,
+  LoginScreen as PersonalizationLoginScreen,
+  RegistrationScreen as PersonalizationRegistrationScreen,
+  ProfileEditScreen as PersonalizationProfileEditScreen,
   Stories as PersonalizationStories,
 } from './components/widgets'
+
+// Избранное — хранилище на устройстве, одно на магазин: PersonalizationFavorites.of(sdk). Сердца
+// хоста — `set(product, on)` (события `wish` / `remove_wish`), экран — PersonalizationFavoritesScreen
+// (с необязательным кодом блока «Избранное», ответ которого сливается с хранилищем). Записи — в
+// AsyncStorage (peer-зависимость SDK).
+export { PersonalizationFavorites } from './lib/favorites'
+
+// Подписки покупателя — PersonalizationSubscriptionsScreen: `subscriptions.check()` на показ и
+// `subscriptions.manage(request)` по «Save changes», только по did, без секрета и без входа.
+
+// Главная кабинета — PersonalizationAccountScreen: карточка покупателя, карта лояльности и меню кабинета.
+// Данные (профиль, бонусы, бейджи) даёт хост, навигацию по пунктам делает хост; «Log out» только зовёт
+// `onLogout`, кит сам ничего не стирает.
+
+// Заказы кабинета — PersonalizationOrdersScreen (вкладки Current / Finished, карточки) и
+// PersonalizationOrderScreen (заказ: товары, итоги PersonalizationOrderTotalsView, кнопки Repeat / Return /
+// Cancel). Заказы даёт хост — загрузчиком `loadOrders` и готовым `order`: история заказов API требует
+// секрет магазина, кит его не хранит. Строки статусов и дат форматирует хост.
+
+// Сообщения кабинета (центр уведомлений, не чат) — PersonalizationMessagesScreen (группы рассылок) и
+// PersonalizationMessageGroupScreen (лента группы по датам, страницами). Данные даёт хост — загрузчиками
+// `loadGroups` и `loadMessages(page)`: история уведомлений API требует секрет магазина, кит его не хранит.
+
+// Отзывы кабинета — PersonalizationReviewsScreen (оставленные отзывы страницами и строка «Waiting for your
+// reviews») и PersonalizationNewReviewScreen (форма отзыва на товары, что его ждут). Данные даёт и отзывы
+// шлёт хост — `loadReviews(page)` и `submit(item, form)` с ответами PersonalizationReviewSubmitResult:
+// `reviews/client` и `reviews/create` требуют секрет магазина, кит его не хранит. Фото — только с
+// `onAddPhotos` хоста.
+export { PersonalizationReviewSubmitResult } from './components/widgets/reviewsSupport'
+
+// Вход и регистрация по SMS-коду — PersonalizationLoginScreen (телефон → код → `onSignedIn`) и
+// PersonalizationRegistrationScreen (анкета → код → успех → `onRegistered(form)`), поле кода
+// PersonalizationCodeField. Коды шлёт и проверяет хост — источником `source` (`sendCode`, `checkCode`,
+// ответы PersonalizationAuthResult): OTP лояльности требует секрет магазина, кит его не держит, сервер
+// PersonaClick сам не зовёт и ничего о входе не хранит.
+export { PersonalizationAuthResult } from './components/widgets/authSupport'
+
+// Персональные данные — PersonalizationProfileEditScreen: имя, фамилия, телефон и e-mail покупателя с
+// признаками «подтверждено». Данные даёт хост (без секрета API их не отдаёт), сохраняет его обработчик
+// `save(form)` — ответы PersonalizationProfileSaveResult; кит ничего не грузит и не хранит.
+export { PersonalizationProfileSaveResult } from './components/widgets/profileSupport'
 
 // Попапы v3 — документ design нового конструктора попапов, движок и рендер на JS. Спят, пока хост
 // не включил их у инстанса: PersonalizationPopups.of(sdk).enabled = true. Показ — слоем

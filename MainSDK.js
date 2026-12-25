@@ -62,6 +62,7 @@ import SdkRegistry from './lib/registry/SdkRegistry'
 import { createNamespaces } from './lib/namespaces/namespaces'
 import { requestCache } from './components/widgets/requestCache'
 import { recentSearchesKey } from './components/widgets/searchSupport'
+import { favoritesKey, forgetFavorites } from './lib/favorites'
 import { typeAndCode, eventOf } from './lib/push/PushPayloadParser'
 import { tellPushEvent, tellPushToken, pushCallbacksOf } from './lib/push/pushCallbacks'
 
@@ -1869,13 +1870,15 @@ class MainSDK extends Performer {
   /**
    * The customer this JavaScript keeps on the device (AsyncStorage) goes: the device id and session
    * of the shop's partition — unless the next customer's device id is there already — the tracking
-   * source, the date the push token was last sent and the search widget's recent searches. The
-   * identity of the store before partitions is marked taken, so that no later start adopts it, and the
-   * widgets' answers in memory go.
+   * source, the date the push token was last sent, the search widget's recent searches and the kit's
+   * favorites with their removal marks (an open favorites store empties at once). The identity of the
+   * store before partitions is marked taken, so that no later start adopts it, and the widgets'
+   * answers in memory go.
    * @returns {Promise<void>}
    */
   async _forgetStoredCustomer() {
     const shop_id = this.shop_id
+    forgetFavorites(shop_id)
     try {
       const stored = await getData(shop_id)
       const keys = [
@@ -1884,6 +1887,7 @@ class MainSDK extends Performer {
         getStorageKey(SOURCE_STORAGE_KEYS.recomendedType, shop_id),
         getStorageKey('push_token_last_sent_date', shop_id),
         recentSearchesKey(shop_id),
+        favoritesKey(shop_id),
       ]
       // The native SDK's /init may have brought the next customer's device id already.
       const current = SdkRegistry.byShopId(shop_id)?.deviceId || this.deviceId

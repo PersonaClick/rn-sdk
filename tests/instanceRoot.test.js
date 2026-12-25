@@ -25,11 +25,14 @@ import { SdkError } from '../lib/facade/errors'
 import registry from '../lib/registry/SdkRegistry'
 // eslint-disable-next-line import/first
 import { requestCache } from '../components/widgets/requestCache'
+// eslint-disable-next-line import/first
+import { PersonalizationFavorites, resetFavoritesForTests } from '../lib/favorites'
 
 const SHOP = 'root-shop'
 const OTHER = 'other-shop'
 const STORE = `@PersonaClick_${SHOP}_`
 const RECENT = `personalization.ui.recentSearches.${SHOP}`
+const FAVORITES = `personalization.ui.favorites.${SHOP}`
 
 let listeners
 let snapshot
@@ -391,6 +394,7 @@ describe('deleteUserCredentials', () => {
       [`${STORE}push_token_last_sent_date`, new Date().toISOString()],
       [`${STORE}push_token`, 'device-token'],
       [RECENT, JSON.stringify(['boots'])],
+      [FAVORITES, JSON.stringify({ version: 1, items: [], removed: [{ id: '7', removedAt: Date.now() }] })],
     ])
   }
 
@@ -410,6 +414,7 @@ describe('deleteUserCredentials', () => {
     expect(await AsyncStorage.getItem(`${STORE}timeStartSave`)).toBeNull()
     expect(await AsyncStorage.getItem(`${STORE}push_token_last_sent_date`)).toBeNull()
     expect(await AsyncStorage.getItem(RECENT)).toBeNull()
+    expect(await AsyncStorage.getItem(FAVORITES)).toBeNull()
     // The device's: the push token and the A/B group stay.
     expect(await AsyncStorage.getItem(`${STORE}push_token`)).toBe('device-token')
     expect(await AsyncStorage.getItem(`${STORE}segment`)).toBe('B')
@@ -522,6 +527,28 @@ describe('deleteUserCredentials', () => {
     expect(mockNative.initializeShop).toHaveBeenLastCalledWith(expect.objectContaining({ shopId: SHOP, deviceId: null }))
   })
 
+  test('the kit\'s favorites of the shop go with their removal marks; an open store empties at once', async () => {
+    resetFavoritesForTests()
+    const sdk = await readyShop()
+    const favorites = PersonalizationFavorites.of(sdk)
+    await favorites.ready
+    favorites.add({ id: '7', name: 'Kettle', price: '1 500 ₽' })
+    favorites.remove('7')
+    favorites.add({ id: '9', name: 'Lamp', price: '990 ₽' })
+    await settle()
+    expect(JSON.parse(await AsyncStorage.getItem(FAVORITES)).removed).toHaveLength(1)
+    const listener = jest.fn()
+    favorites.subscribe(listener)
+
+    await sdk.deleteUserCredentials()
+    await settle()
+
+    expect(favorites.items).toEqual([])
+    expect(favorites.ids.size).toBe(0)
+    expect(listener).toHaveBeenCalled()
+    expect(await AsyncStorage.getItem(FAVORITES)).toBeNull()
+  })
+
   test('the widgets\' answers kept in memory go', async () => {
     const sdk = await readyShop()
     await requestCache.load('root-shop|recommend|x', async () => ({ recommends: ['p1'] }))
@@ -536,11 +563,13 @@ describe('deleteUserCredentials', () => {
     const sdk = await readyShop()
     await AsyncStorage.setItem(`@PersonaClick_${OTHER}_`, JSON.stringify({ did: 'other-did' }))
     await AsyncStorage.setItem(`personalization.ui.recentSearches.${OTHER}`, JSON.stringify(['hat']))
+    await AsyncStorage.setItem(`personalization.ui.favorites.${OTHER}`, JSON.stringify({ version: 1, items: [], removed: [] }))
 
     await sdk.deleteUserCredentials()
 
     expect(JSON.parse(await AsyncStorage.getItem(`@PersonaClick_${OTHER}_`)).did).toBe('other-did')
     expect(await AsyncStorage.getItem(`personalization.ui.recentSearches.${OTHER}`)).not.toBeNull()
+    expect(await AsyncStorage.getItem(`personalization.ui.favorites.${OTHER}`)).not.toBeNull()
   })
 
   test('an instance a later construction replaced forgets with the later one, which takes the next device id', async () => {
