@@ -482,6 +482,10 @@ class MainSDK extends Performer {
      * wipe may still bring it, and it must not come back. Cleared by the next device id.
      */
     this._forgottenDeviceId = null
+    /** `popups_v3` of /init; undefined while it is not known — on the native SDK always. */
+    this._popupsV3Flag = undefined
+    /** The device id the popups v3 engine was told of (`_popupsV3NativeReady`). */
+    this._popupsV3ReadyFor = null
     /** Each init of this JavaScript (`init`, `deleteUserCredentials`): an earlier one's answer is stale. */
     this._initGeneration = 0
     /** The push registration runs once per instance, not again for the device id of the next customer. */
@@ -1039,6 +1043,7 @@ class MainSDK extends Performer {
     }
     if (this.deviceId && (state === 'ready' || state === 'retrying')) {
       if (!this.initialized) this._nativeReady()
+      if (state === 'ready') this._popupsV3NativeReady()
     } else if (state === 'retrying') {
       // /init did not go through and is repeated: calls do not wait for it, as before.
       this._releaseQueue()
@@ -1069,6 +1074,21 @@ class MainSDK extends Performer {
         console.error('[SDK Init] Push registration failed:', error)
       }
     }
+  }
+
+  /**
+   * The native instance is ready — with a stored device id at once, before its /init answers: the popups
+   * v3 engine (if the host enabled it) starts, as after this JavaScript's own /init, or takes the next
+   * customer's list. Once per device id: a snapshot in `ready` comes with each change of the session too.
+   *
+   * The released native SDKs keep `popups_v3` of /init to themselves, so `_popupsV3Flag` stays unknown
+   * here and the engine starts only with `ignoreInitFlag`.
+   * @returns {void}
+   */
+  _popupsV3NativeReady() {
+    if (this._popupsV3ReadyFor === this._deviceId) return
+    this._popupsV3ReadyFor = this._deviceId
+    popupsV3Hook(this, 'onInit')
   }
 
   /**
@@ -1822,6 +1842,7 @@ class MainSDK extends Performer {
    */
   _forgetIdentity() {
     if (this.deviceId) this._forgottenDeviceId = this.deviceId
+    this._popupsV3ReadyFor = null
     this.deviceId = ''
     this.userSeance = ''
     if (this._native) setNativeIdentity(this.shop_id, { did: '', sid: '' })
