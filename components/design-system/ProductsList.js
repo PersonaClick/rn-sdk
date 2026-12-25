@@ -54,38 +54,46 @@ export default function ProductsList({
   }).current
 
   const renderItem = useCallback(
-    ({ item }) => (
-      <View style={layout === 'grid' ? styles.gridCell : undefined}>
-        <ProductCard
-          type={layout}
-          source={item.source}
-          imageAspect={imageAspect}
-          brand={item.brand}
-          name={item.name}
-          rating={item.rating}
-          showRating={showRating}
-          price={item.price}
-          oldPrice={item.oldPrice}
-          discount={item.discount}
-          actionText={item.actionText}
-          onAction={onProductAction ? () => onProductAction(item) : undefined}
-          onPress={onProductPress ? () => onProductPress(item) : undefined}
-          isFavorite={favorites.has(String(item.id))}
-          onFavoriteChange={onFavoriteChange ? (isFavorite) => onFavoriteChange(item, isFavorite) : undefined}
-          favoriteLabel={favoriteLabel}
-          renderIcon={renderIcon}
-        />
-      </View>
-    ),
+    ({ item }) =>
+      item === GRID_FILLER ? (
+        <View style={styles.gridCell} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden />
+      ) : (
+        <View style={layout === 'grid' ? styles.gridCell : undefined}>
+          <ProductCard
+            type={layout}
+            source={item.source}
+            imageAspect={imageAspect}
+            brand={item.brand}
+            name={item.name}
+            rating={item.rating}
+            showRating={showRating}
+            price={item.price}
+            oldPrice={item.oldPrice}
+            discount={item.discount}
+            actionText={item.actionText}
+            onAction={onProductAction ? () => onProductAction(item) : undefined}
+            onPress={onProductPress ? () => onProductPress(item) : undefined}
+            isFavorite={favorites.has(String(item.id))}
+            onFavoriteChange={onFavoriteChange ? (isFavorite) => onFavoriteChange(item, isFavorite) : undefined}
+            favoriteLabel={favoriteLabel}
+            renderIcon={renderIcon}
+          />
+        </View>
+      ),
     [layout, imageAspect, showRating, onProductAction, onProductPress, favorites, onFavoriteChange, favoriteLabel, renderIcon]
   )
 
   const carousel = layout === 'carousel'
+  // Нечётная плитка: последняя карточка — в своей колонке, а не во всю ширину ряда (пустая ячейка рядом).
+  const data = useMemo(
+    () => (layout === 'grid' && products.length % 2 === 1 ? [...products, GRID_FILLER] : products),
+    [layout, products],
+  )
   return (
     <FlatList
       key={layout}
-      data={products}
-      keyExtractor={(item, index) => item.id || String(index)}
+      data={data}
+      keyExtractor={(item, index) => (item === GRID_FILLER ? 'grid-filler' : item.id || String(index))}
       renderItem={renderItem}
       horizontal={carousel}
       numColumns={layout === 'grid' ? 2 : 1}
@@ -105,6 +113,8 @@ export default function ProductsList({
 }
 
 const VIEWABILITY = { itemVisiblePercentThreshold: 100 }
+/** Пустая ячейка рядом с последней карточкой нечётной плитки. */
+const GRID_FILLER = Object.freeze({ filler: true })
 const HorizontalGap = () => <View style={styles.horizontalGap} />
 const VerticalGap = () => <View style={styles.verticalGap} />
 

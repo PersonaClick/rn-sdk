@@ -45,6 +45,13 @@ describe('UI kit entry', () => {
       'MessageDate', 'ModalBar', 'AlertBar', 'CartItem', 'OrderProduct', 'OrderCard', 'ProfileCard', 'MessageGroup', 'Message',
       'CategoryCard', 'CartBar', 'ProductGallery', 'ReviewedProduct', 'ReviewPhotos', 'ReviewPhotoViewer', 'UserReview',
       'ProductReview', 'RatingSummary', 'RatingBars',
-    ].forEach((name) => expect({ name, type: typeof ui[`Personalization${name}`] }).toEqual({ name, type: 'function' }))
+    ].forEach((name) => expect({ name, type: componentType(ui[`Personalization${name}`]) }).toEqual({ name, type: 'component' }))
   })
 })
+
+/** A React component: a function, or one made with forwardRef (the input field gives its focus through a ref). */
+function componentType(value) {
+  if (typeof value === 'function') return 'component'
+  if (value && value.$$typeof === Symbol.for('react.forward_ref') && typeof value.render === 'function') return 'component'
+  return typeof value
+}

@@ -14,10 +14,13 @@ import PersonaClick, { UnknownShopIdError } from '../index.js'
 import { nativeBridge } from '../lib/native/bridge'
 // eslint-disable-next-line import/first
 import registry from '../lib/registry/SdkRegistry'
+// eslint-disable-next-line import/first
+import { PersonalizationFavorites } from '../lib/favorites'
 
 const SHOP = 'no-module-root-shop'
 const STORE = `@PersonaClick_${SHOP}_`
 const RECENT = `personalization.ui.recentSearches.${SHOP}`
+const FAVORITES = `personalization.ui.favorites.${SHOP}`
 
 let dids
 let pendingInit
@@ -133,6 +136,11 @@ describe('deleteUserCredentials', () => {
       [`${STORE}push_token_last_sent_date`, new Date().toISOString()],
       [RECENT, JSON.stringify(['boots'])],
     ])
+    const favorites = PersonalizationFavorites.of(sdk)
+    await favorites.ready
+    favorites.add({ id: '7', name: 'Kettle', price: '1 500 ₽' })
+    favorites.remove('7')
+    favorites.add({ id: '9', name: 'Lamp', price: '990 ₽' })
     await settle()
 
     await sdk.deleteUserCredentials()
@@ -140,6 +148,9 @@ describe('deleteUserCredentials', () => {
     expect(await AsyncStorage.getItem(`${STORE}recomendedCode`)).toBeNull()
     expect(await AsyncStorage.getItem(`${STORE}push_token_last_sent_date`)).toBeNull()
     expect(await AsyncStorage.getItem(RECENT)).toBeNull()
+    // The kit's favorites with their removal marks: the open store is empty, nothing on the device.
+    expect(favorites.items).toEqual([])
+    expect(await AsyncStorage.getItem(FAVORITES)).toBeNull()
     expect(await AsyncStorage.getItem(`${STORE}segment`)).not.toBeNull()
 
     await settle()

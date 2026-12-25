@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { View, Text, TextInput, Keyboard, Pressable, StyleSheet, useWindowDimensions } from 'react-native'
 import { fontFor, usePersonalizationTheme } from '../../theme/personalization-theme'
 import { PERSONALIZATION_ICONS } from '../../constants/icons.constants'
@@ -31,6 +31,17 @@ import { canStepFieldNumber, parseFieldNumber, settleFieldNumber, stepFieldNumbe
  * размера. Если сообщение появляется по ходу ввода, у поля без подписи до этого передаётся пустая
  * строка: с `undefined` обёртки нет, и её появление пересоздало бы поле.
  *
+ * Клавиатура и автозаполнение — хоста: `keyboardType`, `autoComplete`, `textContentType`, `autoCapitalize`,
+ * `autoCorrect`, `returnKeyType`, `submitBehavior` уходят в поле как есть (у number клавиатура числовая, у
+ * password — без заглавных и автозамены, если хост не задал своё); не заданные — как у поля до них.
+ * `onFocus` — поле получило фокус. ref: `focus()` и `blur()` поля ввода — цепочка «Next» от поля к полю
+ * (`returnKeyType="next"`, `submitBehavior="submit"`, чтобы клавиатура не пряталась, и `onSubmitEditing`,
+ * который зовёт `focus()` следующего).
+ *
+ * `iconEnd` — иконка в конце поля типа input (не кнопка: касание ставит фокус в поле, как касание
+ * самого поля): размер иконок поля, цвет `iconEndColor` (по умолчанию Text/Hint); с `iconEndLabel`
+ * скринридер читает её картинкой с этой подписью, без него она скрыта от него. Так экран персональных данных ставит галочку «подтверждено» в телефон и e-mail.
+ *
  * Иконки: React Native не рисует SVG сам, исходники отдаются через renderIcon
  * (например SvgXml из react-native-svg). Без него место под иконку сохраняется.
  *
@@ -39,41 +50,59 @@ import { canStepFieldNumber, parseFieldNumber, settleFieldNumber, stepFieldNumbe
  *           label?: string, message?: string, danger?: boolean, multiline?: boolean,
  *           min?: number, max?: number, step?: number, onNumberChange?: (value: number) => void,
  *           onChangeText?: (text: string) => void, onSubmitEditing?: Function,
- *           onClear?: Function, onSelectPress?: Function, onBlur?: Function, autoFocus?: boolean,
+ *           onClear?: Function, onSelectPress?: Function, onFocus?: Function, onBlur?: Function, autoFocus?: boolean,
+ *           keyboardType?: string, autoComplete?: string, textContentType?: string, autoCapitalize?: string,
+ *           autoCorrect?: boolean, returnKeyType?: string, submitBehavior?: string,
  *           clearLabel?: string, decrementLabel?: string, incrementLabel?: string,
  *           showPasswordLabel?: string, hidePasswordLabel?: string, accessibilityLabel?: string,
+ *           iconEnd?: string, iconEndColor?: string, iconEndLabel?: string,
  *           renderIcon?: (svg: string, color: string, size: number) => React.ReactNode,
  *           style?: object }} props
+ * @param {object} ref `focus()`, `blur()` — см. PersonalizationInputFieldHandle в ui.d.ts
  */
-export default function InputField({
-  value = '',
-  placeholder,
-  size = 'lg',
-  type = 'search',
-  disabled = false,
-  label,
-  message,
-  danger = false,
-  multiline = false,
-  min,
-  max,
-  step = 1,
-  onNumberChange,
-  onChangeText,
-  onSubmitEditing,
-  onClear,
-  onSelectPress,
-  onBlur,
-  autoFocus = false,
-  clearLabel = 'Clear',
-  decrementLabel = 'Decrease',
-  incrementLabel = 'Increase',
-  showPasswordLabel = 'Show password',
-  hidePasswordLabel = 'Hide password',
-  accessibilityLabel,
-  renderIcon,
-  style,
-}) {
+function InputField(
+  {
+    value = '',
+    placeholder,
+    size = 'lg',
+    type = 'search',
+    disabled = false,
+    label,
+    message,
+    danger = false,
+    multiline = false,
+    min,
+    max,
+    step = 1,
+    onNumberChange,
+    onChangeText,
+    onSubmitEditing,
+    onClear,
+    onSelectPress,
+    onFocus,
+    onBlur,
+    autoFocus = false,
+    keyboardType,
+    autoComplete,
+    textContentType,
+    autoCapitalize,
+    autoCorrect,
+    returnKeyType,
+    submitBehavior,
+    clearLabel = 'Clear',
+    decrementLabel = 'Decrease',
+    incrementLabel = 'Increase',
+    showPasswordLabel = 'Show password',
+    hidePasswordLabel = 'Hide password',
+    accessibilityLabel,
+    iconEnd,
+    iconEndColor,
+    iconEndLabel,
+    renderIcon,
+    style,
+  },
+  ref,
+) {
   const theme = usePersonalizationTheme()
   const { colors } = theme
   const metrics = INPUT_FIELD_SIZES[size] || INPUT_FIELD_SIZES.lg
@@ -124,6 +153,10 @@ export default function InputField({
   // Набранное руками число приводится к границам, когда ввод закончен: посреди ввода «1» из «12»
   // ещё может быть меньше минимума.
   const input = useRef(null)
+  useImperativeHandle(ref, () => ({
+    focus: () => input.current && input.current.focus(),
+    blur: () => input.current && input.current.blur(),
+  }))
   const typedFrom = useRef(value)
   const settle = () => {
     const settled = settleFieldNumber(value, limits)
@@ -178,17 +211,21 @@ export default function InputField({
           editable={!disabled}
           autoFocus={autoFocus}
           secureTextEntry={password && !(revealed && !disabled)}
-          autoCapitalize={password ? 'none' : undefined}
-          autoCorrect={password ? false : undefined}
-          keyboardType={number ? 'numeric' : undefined}
+          autoCapitalize={autoCapitalize ?? (password ? 'none' : undefined)}
+          autoCorrect={autoCorrect ?? (password ? false : undefined)}
+          keyboardType={number ? 'numeric' : keyboardType}
+          autoComplete={autoComplete}
+          textContentType={textContentType}
           accessibilityLabel={spoken}
           accessibilityState={{ disabled }}
           onChangeText={onChangeText}
           onSubmitEditing={onSubmitEditing}
-          returnKeyType={lines ? undefined : type === 'search' ? 'search' : 'done'}
+          returnKeyType={lines ? undefined : returnKeyType ?? (type === 'search' ? 'search' : 'done')}
+          submitBehavior={lines ? undefined : submitBehavior}
           onFocus={() => {
             typedFrom.current = value
             setFocused(true)
+            if (onFocus) onFocus()
           }}
           onBlur={() => {
             setFocused(false)
@@ -199,6 +236,22 @@ export default function InputField({
       )}
 
       {number ? stepButton(1) : null}
+      {/* Касание иконки — фокус в поле, как касание самого поля; у выключенного поля — ничего. */}
+      {type === 'input' && iconEnd ? (
+        <Pressable
+          onPress={disabled ? undefined : () => input.current && input.current.focus()}
+          disabled={disabled}
+          focusable={false}
+          accessible={!!iconEndLabel}
+          accessibilityRole={iconEndLabel ? 'image' : undefined}
+          accessibilityLabel={iconEndLabel || undefined}
+          accessibilityElementsHidden={!iconEndLabel}
+          importantForAccessibility={iconEndLabel ? 'yes' : 'no-hide-descendants'}
+          style={{ width: metrics.iconSize, height: metrics.iconSize }}
+        >
+          {renderIcon ? renderIcon(iconEnd, iconEndColor || colors.textHint, metrics.iconSize) : null}
+        </Pressable>
+      ) : null}
       {/* Крестик — это очистка, поэтому он появляется только когда есть что чистить. */}
       {type === 'search' && filled && !disabled
         ? iconButton(PERSONALIZATION_ICONS.cross, colors.textHint, onClear, { accessibilityLabel: clearLabel })
@@ -246,6 +299,8 @@ export default function InputField({
     </View>
   )
 }
+
+export default forwardRef(InputField)
 
 /** Цвета поля из набора `colors` (уже под схему). Выключенное — без рамки ошибки и фокуса. */
 export function inputFieldColors(colors, { filled = false, focused = false, danger = false, disabled = false } = {}) {

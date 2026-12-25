@@ -14,6 +14,10 @@ import { usePersonalizationTheme } from '../../theme/personalization-theme'
  * (PERSONALIZATION_ICONS.*), а отрисовку задаёт потребитель пропом renderIcon
  * (например SvgXml из react-native-svg). Без него место под иконку сохраняется.
  *
+ * Подпись рядом с иконкой — одна строка: если хост сузил кнопку (например, поровну в ряду), она
+ * обрезается многоточием, иконка остаётся рядом с ней, и обе стоят по центру кнопки. Подпись без
+ * иконки переносится на следующие строки, как раньше (тексты кнопок сторис и попапов из админки).
+ *
  * Скругление `rounded` вместо радиуса размера: кнопка-иконка становится кругом. Так в
  * макете устроен крестик Close (секция Button) — кнопка MD Secondary, у которой радиус
  * переопределён на Rounded.
@@ -54,6 +58,8 @@ export default function Button({
     ? { ...theme.typography[metrics.typography], lineHeight: metrics.lineHeight }
     : theme.typography[metrics.typography]
   const hasText = typeof label === 'string' && label.length > 0
+  // Подпись рядом с иконкой — в одну строку; без иконки переносится.
+  const oneLine = hasText && Boolean(iconStart || iconEnd)
 
   // onDark — кнопка поверх тёмного (картинки-фона): в макете такие контролы берут
   // инвертированную палитру. На primary не влияет, она и так светлая по тексту.
@@ -123,7 +129,12 @@ export default function Button({
     >
       {icon(iconStart)}
       {hasText ? (
-        <Text style={[textStyle, styles.label, { color: foreground }]}>{label}</Text>
+        <Text
+          {...(oneLine ? { numberOfLines: 1, ellipsizeMode: 'tail' } : null)}
+          style={[textStyle, styles.label, oneLine && styles.labelOneLine, { color: foreground }]}
+        >
+          {label}
+        </Text>
       ) : null}
       {icon(iconEnd)}
     </Pressable>
@@ -177,4 +188,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   label: { textAlign: 'center' },
+  // Подпись рядом с иконкой — в одну строку: на кнопке, суженной хостом (поровну в ряду), она сжимается
+  // и обрезается многоточием, а иконка остаётся рядом с ней по центру.
+  labelOneLine: { flexShrink: 1 },
 })
