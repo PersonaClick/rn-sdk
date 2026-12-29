@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, Animated, BackHandler, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { popupFrameLayout } from '../../lib/popupsV3/design'
 import {
@@ -82,20 +82,27 @@ export default function PopupV3Edge({ entry }) {
 
   // Поля ввода: фокус — пауза автоскрытия, касание поля — этот жест не закрывает.
   const fromInput = useRef(false)
+  // При переносе в Modal общий таймер остаётся. У каждой копии свои причины
+  // паузы, чтобы очистка старой не снимала фокус и касания новой.
+  const pauses = useMemo(() => ({ focus: Symbol('focus'), touch: Symbol('touch') }), [])
   const edge = useMemo(
     () => ({
-      inputFocus: (focused) => (focused ? state.autoHide.pause('focus') : state.autoHide.resume('focus')),
+      inputFocus: (focused) => (focused ? state.autoHide.pause(pauses.focus) : state.autoHide.resume(pauses.focus)),
       inputTouch: () => {
         fromInput.current = true
       },
     }),
-    [state],
+    [state, pauses],
   )
   const { context, toast } = useElementContext(entry, window.height, edge)
 
   useEffect(() => {
     state.autoHide.start()
-  }, [state])
+    return () => {
+      state.autoHide.resume(pauses.focus)
+      state.autoHide.resume(pauses.touch)
+    }
+  }, [state, pauses])
 
   // Тост объявляется скринридером: на Android — live region, на iOS — объявлением.
   useEffect(() => {
@@ -129,27 +136,62 @@ export default function PopupV3Edge({ entry }) {
     else Animated.timing(appear, { toValue: 1, duration: APPEAR_MS, useNativeDriver: true }).start()
   }
 
+  // Потерявшему жест обработчику может не прийти touchEnd. Пауза фокуса независима.
+  const touchEnd = useCallback(() => {
+    fromInput.current = false
+    state.autoHide.resume(pauses.touch)
+  }, [state, pauses])
+
   const scroll = useRef(null)
-  const gesture = useRef({ axis: null, startedAt: 0 })
+  const gesture = useRef(null)
   const pan = useMemo(() => {
     const claims = (g) => {
-      if (fromInput.current) return false
+      if (!gesture.current || fromInput.current) return false
       if (gesture.current.axis === null) gesture.current.axis = popupGestureAxis(g.dx, g.dy)
       if (gesture.current.axis !== 'y') return false
-      return popupSwipeShift(g.dy, direction) > 0 && popupScrollAtEdge(scroll.current, direction)
+      if (!popupScrollAtEdge(scroll.current, direction)) {
+        gesture.current.scrolling = true
+        return false
+      }
+      if (popupSwipeShift(g.dy, direction) <= 0) return false
+      // RN обнуляет dy при grant. Сохраняем сдвиг захвата, исключая прокрутку до края.
+      gesture.current.captureDy = gesture.current.scrolling ? 0 : g.dy
+      return true
     }
+    const shiftFor = (g) => popupSwipeShift(gesture.current.initialDy + g.dy, direction)
     const back = () => Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start()
+    const cancel = () => {
+      gesture.current = null
+      drag.setValue(0)
+      touchEnd()
+    }
     return PanResponder.create({
       onStartShouldSetPanResponderCapture: () => {
-        gesture.current = { axis: null, startedAt: Date.now() }
+        gesture.current = {
+          axis: null,
+          startedAt: Date.now(),
+          initialDy: 0,
+          scrolling: !popupScrollAtEdge(scroll.current, direction),
+        }
         return false
       },
       onMoveShouldSetPanResponderCapture: (event, g) => claims(g),
       onMoveShouldSetPanResponder: (event, g) => claims(g),
-      onPanResponderMove: (event, g) => drag.setValue(sign * popupSwipeShift(g.dy, direction)),
+      onPanResponderGrant: () => {
+        // RN вызывает grant до согласия ScrollView. Двигаем рамку только после передачи.
+        if (!gesture.current) return
+        gesture.current.initialDy = gesture.current.captureDy || 0
+        if (gesture.current.scrolling) gesture.current.startedAt = Date.now()
+      },
+      onPanResponderMove: (event, g) => {
+        if (gesture.current) drag.setValue(sign * shiftFor(g))
+      },
       onPanResponderRelease: (event, g) => {
-        const shift = popupSwipeShift(g.dy, direction)
-        if (!popupSwipeCloses(shift, frameHeight.current, Date.now() - gesture.current.startedAt)) {
+        if (!gesture.current) return
+        const shift = shiftFor(g)
+        const elapsed = Date.now() - gesture.current.startedAt
+        gesture.current = null
+        if (!popupSwipeCloses(shift, frameHeight.current, elapsed)) {
           back()
           return
         }
@@ -160,15 +202,10 @@ export default function PopupV3Edge({ entry }) {
           Animated.timing(drag, { toValue: away, duration: LEAVE_MS, useNativeDriver: true }).start(() => closeRef.current())
         }
       },
-      onPanResponderTerminate: back,
+      onPanResponderReject: cancel,
+      onPanResponderTerminate: cancel,
     })
-  }, [direction, sign, drag, state, reduceMotion, frame.offsetY])
-
-  // Палец на тосте — пауза автоскрытия; конец касания снимает и метку «из поля».
-  const touchEnd = () => {
-    fromInput.current = false
-    state.autoHide.resume('touch')
-  }
+  }, [direction, sign, drag, state, reduceMotion, frame.offsetY, touchEnd])
 
   const translateY = Animated.add(appear.interpolate({ inputRange: [0, 1], outputRange: [sign * (distance || 0), 0] }), drag)
   const hidden = distance === null && !state.appeared
@@ -198,7 +235,7 @@ export default function PopupV3Edge({ entry }) {
               <View
                 {...pan.panHandlers}
                 onLayout={onFrameLayout}
-                onTouchStart={() => state.autoHide.pause('touch')}
+                onTouchStart={() => state.autoHide.pause(pauses.touch)}
                 onTouchEnd={touchEnd}
                 onTouchCancel={touchEnd}
                 accessibilityViewIsModal={sheet && frame.overlayColor !== null}

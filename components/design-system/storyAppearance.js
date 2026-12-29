@@ -10,6 +10,9 @@ import { toDecimal } from './storySupport'
 
 export const STORY_ANIMATIONS = Object.freeze(['fade', 'slide_up', 'slide_down', 'slide_left', 'slide_right', 'zoom'])
 
+/** Фон, постер и видео заполняют кадр с центральной обрезкой только по явному запросу v3. */
+export const storyBackgroundFit = (slide, v3) => (v3 && slide?.background_fit === 'cover' ? 'cover' : 'contain')
+
 const COLOR_FORMAT = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i
 export const STORY_ANIMATION_DELAY_MAX = 10000
 export const STORY_ANIMATION_DURATION_MIN = 100

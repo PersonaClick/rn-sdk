@@ -4,6 +4,7 @@ import {
   storyAnimationFrame,
   storyAnimationStart,
   storyAnimationStyle,
+  storyBackgroundFit,
   storyButtonBorder,
   storyElementAnimation,
   storyOverlayColor,
@@ -12,6 +13,14 @@ import {
 // Оформление слайда сторис v3 (DEV-4948, `stories-appearance` JS SDK; границы — раздел «Границы
 // значений» appearance.md): затемнение, анимации появления, скругление и рамка кнопки. Слайд целиком —
 // app/__tests__/storiesAppearance.test.tsx.
+
+test('only explicit cover from API v3 crops the background', () => {
+  expect(storyBackgroundFit({ background_fit: 'cover' }, true)).toBe('cover')
+  expect(storyBackgroundFit({ background_fit: 'cover' }, false)).toBe('contain')
+  for (const background_fit of [undefined, null, 'contain', 'fill', 'Cover', true, 1, ['cover'], {}]) {
+    expect(storyBackgroundFit({ background_fit }, true)).toBe('contain')
+  }
+})
 
 describe('overlay', () => {
   test('the color with opacity / 100; no overlay or opacity 0 — no layer', () => {

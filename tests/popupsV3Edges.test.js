@@ -148,6 +148,8 @@ describe('Popups v3 — swipe to close', () => {
 
   test('scrolled content: the swipe starts only at the edge of closing', () => {
     expect(popupScrollAtEdge(null, 'down')).toBe(true)
+    expect(popupScrollAtEdge({ viewport: 300, content: 600 }, 'down')).toBe(true)
+    expect(popupScrollAtEdge({ viewport: 300, content: 600 }, 'up')).toBe(false)
     expect(popupScrollAtEdge({ offset: 0, viewport: 300, content: 300 }, 'up')).toBe(true)
     expect(popupScrollAtEdge({ offset: 0, viewport: 300, content: 600 }, 'down')).toBe(true)
     expect(popupScrollAtEdge({ offset: 10, viewport: 300, content: 600 }, 'down')).toBe(false)

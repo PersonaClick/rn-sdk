@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { Animated, Image, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native'
-import { popupCarouselInitial, popupCarouselLink, popupCarouselReduce, popupCarouselSwipe } from '../../lib/popupsV3/carousel'
+import { popupCarouselHeight, popupCarouselInitial, popupCarouselLink, popupCarouselReduce, popupCarouselSwipe } from '../../lib/popupsV3/carousel'
 import { popupGestureAxis } from '../../lib/popupsV3/edges'
 import { popupApplyRuntimeVariables } from '../../lib/popupsV3/markup'
 import { useReduceMotion } from '../../lib/reduceMotion'
@@ -20,6 +20,20 @@ import { popupFontFamily, popupFontWeight, popupResizeMode } from './popupV3Styl
 const SLIDE_MS = 320
 const NAV_SIZE = 28
 
+// Размер принадлежит конкретному экземпляру Image. При замене URL (даже A → B → A)
+// поздние события размонтированной картинки уже не могут изменить высоту новой.
+function SlideImage({ active, onSize, ...props }) {
+  const [source, setSource] = useState(null)
+  useLayoutEffect(() => {
+    if (active && onSize) onSize(source)
+  }, [active, onSize, source])
+  const loaded = (event) => {
+    const next = event.nativeEvent.source
+    setSource((previous) => (previous?.width === next?.width && previous?.height === next?.height ? previous : next))
+  }
+  return <Image {...props} onLoad={onSize ? loaded : undefined} onError={onSize ? () => setSource(null) : undefined} />
+}
+
 /** Ссылка слайда с витринными переменными; запрещённая схема или пусто — `null`. */
 const resolveLink = (template, runtime) => popupCarouselLink(popupApplyRuntimeVariables(template, runtime))
 
@@ -31,6 +45,10 @@ export default function PopupV3Carousel({ element, context }) {
     popupCarouselInitial(props.autoplay, count),
   )
   const [width, setWidth] = useState(0)
+  const [source, setSource] = useState(null)
+  const active = props.slides[state.index]
+  const showFooter = props.autoHeight && !!active?.imageUrl
+  const height = showFooter ? popupCarouselHeight(width, source, props.height) : props.height
   const reduceMotion = useReduceMotion()
   const offset = useRef(new Animated.Value(0)).current
 
@@ -49,28 +67,38 @@ export default function PopupV3Carousel({ element, context }) {
     return () => clearInterval(timer)
   }, [state.autoplay, props.intervalMs])
 
-  const axis = useRef(null)
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponderCapture: () => {
-          axis.current = null
-          return false
-        },
-        onMoveShouldSetPanResponderCapture: (event, g) => {
-          if (count < 2) return false
-          if (axis.current === null) axis.current = popupGestureAxis(g.dx, g.dy)
-          return axis.current === 'x'
-        },
-        // Начатый горизонтальный жест не отдаётся ни боттомшиту, ни прокрутке.
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderRelease: (event, g) => {
-          const step = popupCarouselSwipe(g.dx, g.dy)
-          if (step) dispatch({ type: 'swipe', step })
-        },
-      }),
-    [count],
-  )
+  const pan = useMemo(() => {
+    let gesture = null
+    const reset = () => {
+      gesture = null
+    }
+    return PanResponder.create({
+      onStartShouldSetPanResponderCapture: () => {
+        gesture = { axis: null }
+        return false
+      },
+      onMoveShouldSetPanResponderCapture: (event, g) => {
+        if (!gesture || count < 2) return false
+        if (gesture.axis === null) gesture.axis = popupGestureAxis(g.dx, g.dy)
+        if (gesture.axis !== 'x') return false
+        // При grant RN обнуляет обе оси. Учитываем первый сдвиг вместе с движением
+        // после захвата, в том числе если палец вернулся к началу.
+        gesture.dx = g.dx
+        gesture.dy = g.dy
+        return true
+      },
+      // Начатый горизонтальный жест не отдаётся ни боттомшиту, ни прокрутке.
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderReject: reset,
+      onPanResponderTerminate: reset,
+      onPanResponderRelease: (event, g) => {
+        if (gesture?.axis !== 'x') return
+        const step = popupCarouselSwipe(gesture.dx + g.dx, gesture.dy + g.dy)
+        reset()
+        if (step) dispatch({ type: 'swipe', step })
+      },
+    })
+  }, [count])
 
   const open = (href) => {
     const link = resolveLink(href, runtime)
@@ -93,6 +121,25 @@ export default function PopupV3Carousel({ element, context }) {
     textAlign: props.message.align,
     ...(family ? { fontFamily: family } : null),
   }
+  const renderButton = (button, inline = false) => (
+    <Pressable
+      onPress={() => press(button)}
+      accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.button,
+        inline ? styles.inlineButton : null,
+        { backgroundColor: props.button.bgColor, borderRadius: props.button.radius, opacity: pressed ? 0.8 : 1 },
+      ]}
+    >
+      <PopupV3Text
+        text={button.text}
+        runtime={runtime}
+        numberOfLines={inline ? undefined : 1}
+        style={[styles.buttonText, { color: props.button.textColor }, family ? { fontFamily: family } : null]}
+      />
+    </Pressable>
+  )
+  const message = (slide) => <PopupV3Text text={slide.message} runtime={runtime} style={caption} />
   return (
     <View
       style={[
@@ -101,18 +148,26 @@ export default function PopupV3Carousel({ element, context }) {
       ]}
     >
       <View
-        style={[styles.viewport, { height: props.height }]}
-        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+        style={[styles.viewport, { height }]}
+        onLayout={(event) => {
+          const next = event.nativeEvent.layout.width
+          if (Number.isFinite(next) && next >= 0 && next !== width) setWidth(next)
+        }}
         {...pan.panHandlers}
       >
-        <Animated.View style={[styles.track, { width: width * count, transform: [{ translateX: offset }] }]}>
+        {/* Без дочернего responder касание картинки уходит в Modal и лента не получает move. */}
+        <Animated.View onStartShouldSetResponder={() => true} style={[styles.track, { width: width * count, transform: [{ translateX: offset }] }]}>
           {props.slides.map((slide, index) => {
             const textOnly = !slide.imageUrl && !!slide.message
             const link = slide.linkHref
+            const inline = props.autoHeight && !!slide.imageUrl
             const body = (
               <>
                 {slide.imageUrl ? (
-                  <Image
+                  <SlideImage
+                    key={inline ? slide.imageUrl : undefined}
+                    active={index === state.index}
+                    onSize={inline ? setSource : undefined}
                     source={{ uri: slide.imageUrl }}
                     style={StyleSheet.absoluteFill}
                     resizeMode={popupResizeMode(props.fit)}
@@ -120,9 +175,9 @@ export default function PopupV3Carousel({ element, context }) {
                     accessibilityIgnoresInvertColors
                   />
                 ) : null}
-                {slide.message ? (
+                {!inline && slide.message ? (
                   <View style={[textOnly ? styles.captionCenter : styles.caption, slide.button ? styles.captionAboveButton : null]}>
-                    <PopupV3Text text={slide.message} runtime={runtime} style={caption} />
+                    {message(slide)}
                   </View>
                 ) : null}
               </>
@@ -136,23 +191,7 @@ export default function PopupV3Carousel({ element, context }) {
                 ) : (
                   body
                 )}
-                {slide.button ? (
-                  <Pressable
-                    onPress={() => press(slide.button)}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [
-                      styles.button,
-                      { backgroundColor: props.button.bgColor, borderRadius: props.button.radius, opacity: pressed ? 0.8 : 1 },
-                    ]}
-                  >
-                    <PopupV3Text
-                      text={slide.button.text}
-                      runtime={runtime}
-                      numberOfLines={1}
-                      style={[styles.buttonText, { color: props.button.textColor }, family ? { fontFamily: family } : null]}
-                    />
-                  </Pressable>
-                ) : null}
+                {!inline && slide.button ? renderButton(slide.button) : null}
               </View>
             )
           })}
@@ -168,6 +207,16 @@ export default function PopupV3Carousel({ element, context }) {
           </>
         ) : null}
       </View>
+      {showFooter && active.message ? (
+        active.linkHref ? (
+          <Pressable style={styles.inlineCaption} accessibilityRole="link" onPress={() => open(active.linkHref)}>
+            {message(active)}
+          </Pressable>
+        ) : (
+          <View style={styles.inlineCaption}>{message(active)}</View>
+        )
+      ) : null}
+      {showFooter && active.button ? renderButton(active.button, true) : null}
       {props.showDots ? (
         <View style={styles.dots}>
           {props.slides.map((slide, index) => {
@@ -197,6 +246,8 @@ const styles = StyleSheet.create({
   slide: { height: '100%', overflow: 'hidden' },
   caption: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingVertical: 10, paddingHorizontal: 12, backgroundColor: 'rgba(0,0,0,0.45)' },
   captionCenter: { flex: 1, justifyContent: 'center', paddingVertical: 16, paddingHorizontal: 20 },
+  inlineCaption: { paddingVertical: 10, paddingHorizontal: 12 },
+  inlineButton: { position: 'relative', bottom: 0, marginVertical: 8 },
   captionAboveButton: { paddingBottom: 56 },
   button: { position: 'absolute', bottom: 12, alignSelf: 'center', maxWidth: '90%', paddingVertical: 8, paddingHorizontal: 18 },
   buttonText: { fontSize: 14, fontWeight: '600', lineHeight: 18, textAlign: 'center' },
