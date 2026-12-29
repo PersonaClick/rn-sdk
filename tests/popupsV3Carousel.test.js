@@ -2,6 +2,7 @@ import { normalizePopupDesign } from '../lib/popupsV3/design'
 import {
   POPUP_CAROUSEL_MAX_SLIDES,
   popupCarouselButton,
+  popupCarouselHeight,
   popupCarouselInitial,
   popupCarouselLink,
   popupCarouselReduce,
@@ -30,6 +31,18 @@ const slideOf = (style, { os = 'android', variables = {} } = {}) => {
 }
 
 describe('Popups v3 carousel — the model', () => {
+  test('auto height is opt-in, with a fixed fallback even for invalid native measurements', () => {
+    const props = (slideAutoHeight) => slideOf({ slides: [{}], slideAutoHeight, slideHeight: 210 }).element.props
+    expect(props(true)).toMatchObject({ autoHeight: true, height: 210 })
+    for (const flag of [false, undefined, null, 'true', 1]) expect(props(flag).autoHeight).toBe(false)
+    for (const value of [0, -1, NaN, Infinity, '320', undefined]) {
+      expect(popupCarouselHeight(value, { width: 320, height: 400 }, 210)).toBe(210)
+      expect(popupCarouselHeight(320, { width: value, height: 400 }, 210)).toBe(210)
+      expect(popupCarouselHeight(320, { width: 320, height: value }, 210)).toBe(210)
+    }
+    expect(popupCarouselHeight(321, { width: 320, height: 400 }, 210)).toBe(401.25)
+  })
+
   test('a known element now: not skipped; defaults of the editor and the compiler', () => {
     const { element, skipped } = slideOf({ slides: [{ message: 'Один' }, { message: 'Два' }] })
     expect(skipped).toEqual([])

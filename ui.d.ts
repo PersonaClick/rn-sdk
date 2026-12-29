@@ -3636,6 +3636,8 @@ export const Games: {
 
 /** Слайд ленты API v3: слайд кита плюс ссылка «Поделиться». */
 export type PersonalizationStorySlideV3 = PersonalizationStorySlide & {
+  /** Сырое поле API. Только 'cover' обрезает фон и постер по центру, иначе используется 'contain'. */
+  background_fit?: unknown
   /** Ссылка «Поделиться» слайда (API v3); у слайдов товарных кампаний её нет. */
   share_url?: string | null
   /**

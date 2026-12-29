@@ -14,7 +14,7 @@ import StoryUsedProducts from './StoryUsedProducts'
 import { storyIconRenderer } from './storyIcons'
 import { copyToClipboard, storyVideoComponent } from './storyNative'
 import { useStoryFontFamily } from './storyFonts'
-import { storyAnimationStyle, storyButtonBorder, storyElementAnimation, storyOverlayColor } from './storyAppearance'
+import { storyAnimationStyle, storyBackgroundFit, storyButtonBorder, storyElementAnimation, storyOverlayColor } from './storyAppearance'
 import { useReduceMotion } from '../../lib/reduceMotion'
 import { fetchGifLoopMs } from './storyGif'
 import { slidePolls, storyPollTop } from './storyPollSupport'
@@ -49,7 +49,8 @@ import {
  * Источник: Figma Mobile SDK UI Kit, страница Stories (1:32), фреймы Card/Story (402x874).
  * Поля 16, шаг 16. Номера правил (A1…C16) — общие правила сторис V2 для всех четырёх SDK.
  *
- * Фон (C1, C2): фото и видео вписываются целиком (contain), поля вокруг — `background_color`
+ * Фон (C1, C2): фото и видео по умолчанию вписаны целиком (contain). В v3 `background_fit: cover`
+ * заполняет кадр с обрезкой по центру, включая постер. Цвет полей — `background_color`
  * слайда или чёрный; такие слайды рисуются тёмными токенами. Слайд без фото и видео — всегда
  * Background/Card темы приложения, `background_color` там не берётся. Скрим сверху и снизу — на
  * каждом слайде (C3): 50 % у медиа без товара и текстов, иначе 30 %; он сходит на нет к 21 % и от
@@ -633,6 +634,7 @@ function Backdrop({ slide, v3, onAudio, epoch, video: Video, playing, muted, onR
   // Картинка: у видео — превью под роликом, у фото — сам `background`; без медиа (F9, R6) — ничего.
   const imageUri = isVideoSlide(slide, v3) ? slide.preview : isMediaSlide(slide, v3) ? slide.background : null
   const hasImage = hasText(imageUri)
+  const resizeMode = storyBackgroundFit(slide, v3)
 
   // GIF фона: слайд идёт по большему из прохода и времени админки (G2). Байты качаются, только
   // если это GIF; ответ после ухода со слайда не нужен.
@@ -674,7 +676,7 @@ function Backdrop({ slide, v3, onAudio, epoch, video: Video, playing, muted, onR
         <Image
           source={{ uri: imageUri }}
           style={styles.fill}
-          resizeMode="contain"
+          resizeMode={resizeMode}
           onLoad={Video ? undefined : ready}
           onError={Video ? undefined : failed}
         />
@@ -684,7 +686,7 @@ function Backdrop({ slide, v3, onAudio, epoch, video: Video, playing, muted, onR
           ref={player}
           source={source}
           style={[styles.fill, { opacity: shown ? 1 : 0 }]}
-          resizeMode="contain"
+          resizeMode={resizeMode}
           paused={!playing}
           muted={muted}
           repeat={false}

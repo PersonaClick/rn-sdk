@@ -3,6 +3,7 @@ import { createPopupsV3Engine } from '../lib/popupsV3/engine'
 import { createMemoryShowStore } from '../lib/popupsV3/frequency'
 import { normalizePopupDesign } from '../lib/popupsV3/design'
 import { popupTexts } from '../lib/popupsV3/texts'
+import { popupRichSpans, popupSpansText } from '../lib/popupsV3/markup'
 import {
   POPUP_WHEEL_FORM_WAIT,
   POPUP_WHEEL_SECTORS_LIMIT,
@@ -252,6 +253,101 @@ describe('Popups v3 wheel — the spin controller', () => {
     promo.answers[0].resolve(success({ prize_type: 'promo', prize: 'SALE"7F', repeat: true }))
     await flush()
     expect(promo.prizes[0]).toMatchObject({ prize: 'SALE7F', promo: true })
+  })
+
+  test.each([
+    ['promo', '  SAVE  ', 'Готово!\n', 'Готово!\nSAVE'],
+    ['promo', 'SAVE', '', 'SAVE'],
+    ['promo', 'SAVE', '   ', 'SAVE'],
+    ['promo', 'SAVE', 'Код **{{  wheel_prize }}**', 'Код SAVE'],
+    ['promo', 'SAVE', '{{ promo_code\t}}!', 'SAVE!'],
+    ['promo', 'SAVE', 'Код SAVE', 'Код SAVE'],
+    ['promo', 'SAVE', '(SAVE)', '(SAVE)'],
+    ['promo', 'SAVE', 'Код SAVE.', 'Код SAVE.'],
+    ['promo', 'SAVE', 'Код **SAVE**.', 'Код SAVE.'],
+    ['promo', 'SAVE', '🎉.SAVE.🎉', '🎉.SAVE.🎉'],
+    ['promo', 'SAVE', '✅+SAVE+✅', '✅+SAVE+✅'],
+    ['promo', 'SAVE', '🎁SAVE🎉', '🎁SAVE🎉'],
+    ['promo', 'SAVE', '❤️.SAVE.✔️', '❤️.SAVE.✔️'],
+    ['promo', 'SAVE', '1️⃣SAVE', '1️⃣SAVE'],
+    ['promo', 'SAVE', 'SAVE1️⃣', 'SAVE1️⃣'],
+    ['promo', 'SAVE', '1️⃣.SAVE', '1️⃣.SAVE'],
+    ['promo', 'SAVE', 'SAVE.1️⃣', 'SAVE.1️⃣'],
+    ['promo', 'SAVE', '0\u20E3SAVE', '0\u20E3SAVE'],
+    ['promo', 'SAVE', 'SAVE9\u20E3', 'SAVE9\u20E3'],
+    ['promo', 'SAVE', '0\u20E3.SAVE.9\u20E3', '0\u20E3.SAVE.9\u20E3'],
+    ['promo', 'SAVE', '1SAVE, SAVE1, 1.SAVE, SAVE.1', '1SAVE, SAVE1, 1.SAVE, SAVE.1\nSAVE'],
+    ['promo', 'SAVE', '1\uFE0FSAVE, SAVE1\uFE0F', '1\uFE0FSAVE, SAVE1\uFE0F\nSAVE'],
+    ['promo', 'SAVE', '1\u20E32SAVE, SAVE21\u20E3', '1\u20E32SAVE, SAVE21\u20E3\nSAVE'],
+    ['promo', 'SAVE', '1️⃣SAVE.20, SAVE+20️⃣', '1️⃣SAVE.20, SAVE+20️⃣\nSAVE'],
+    ['promo', 'SAVE.20', '1️⃣**SAVE.20**1️⃣', '1️⃣SAVE.201️⃣'],
+    ['promo', 'SaVE\u0301', '1️⃣save\u03011️⃣', '1️⃣save\u03011️⃣\nSaVE\u0301'],
+    ['promo', 'SaVE\u0301', '1️⃣{{ promo_code }}1️⃣', '1️⃣SaVE\u03011️⃣'],
+    ['promo', 'SAVE', 'SAVÉ-20', 'SAVÉ-20\nSAVE'],
+    ['promo', 'SAVE', 'SAVE\u0301-20', 'SAVE\u0301-20\nSAVE'],
+    ['promo', 'SAVE', 'ÉSAVE', 'ÉSAVE\nSAVE'],
+    ['promo', 'SAVE', 'E\u0301SAVE', 'E\u0301SAVE\nSAVE'],
+    ['promo', 'SAVE', 'É+SAVE', 'É+SAVE\nSAVE'],
+    ['promo', 'SAVE', 'E\u0301+SAVE', 'E\u0301+SAVE\nSAVE'],
+    ['promo', 'SAVE', 'SAVE.É', 'SAVE.É\nSAVE'],
+    ['promo', 'SAVE', 'SAVE.E\u0301', 'SAVE.E\u0301\nSAVE'],
+    ['promo', 'SAVE', 'SAVÉ', 'SAVÉ\nSAVE'],
+    ['promo', 'SAVE', 'SAVE\u0301', 'SAVE\u0301\nSAVE'],
+    ['promo', 'SAVE', '【SAVÉ】', '【SAVÉ】\nSAVE'],
+    ['promo', 'SAVE', '【SAVE\u0301】', '【SAVE\u0301】\nSAVE'],
+    ['promo', 'SAVE', '**SAVE**\u0301', 'SAVE\u0301\nSAVE'],
+    ['promo', 'SAVE', '𝟚\u0301\u0327.SAVE', '𝟚\u0301\u0327.SAVE\nSAVE'],
+    ['promo', 'SAVE', '𐐀\u{1D165}SAVE', '𐐀\u{1D165}SAVE\nSAVE'],
+    ['promo', 'SAVE', '🎉\uFE0FSAVE.🎉', '🎉\uFE0FSAVE.🎉'],
+    ['promo', 'SAVE', '!\u0301SAVE', '!\u0301SAVE'],
+    ['promo', 'SAVE\u0301', '「**SAVE\u0301**」', '「SAVE\u0301」'],
+    ['promo', 'SAVE\u0301', 'save\u0301', 'save\u0301\nSAVE\u0301'],
+    ['promo', 'SaVE\u0301', 'Код {{ promo_code }}', 'Код SaVE\u0301'],
+    ['promo', 'SaVE\u0301', 'Код {{ wheel_prize }}', 'Код SaVE\u0301'],
+    ['promo', 'SAVE', '「.**SAVE**.」', '「.SAVE.」'],
+    ['promo', 'SAVE', '【SAVE】', '【SAVE】'],
+    ['promo', 'SAVE', '𐐀.SAVE', '𐐀.SAVE\nSAVE'],
+    ['promo', 'SAVE', 'SAVE.𝟚', 'SAVE.𝟚\nSAVE'],
+    ['promo', 'SAVE', '𝟚+SAVE', '𝟚+SAVE\nSAVE'],
+    ['promo', 'SAVE', 'SAVE+東', 'SAVE+東\nSAVE'],
+    ['promo', 'SAVE', '𐐀SAVE, SAVE𝟚', '𐐀SAVE, SAVE𝟚\nSAVE'],
+    ['promo', 'SAVE', '２-SAVE-東', '２-SAVE-東\nSAVE'],
+    ['promo', '𐐀.SAVE', '【𐐀.**SAVE**】', '【𐐀.SAVE】'],
+    ['promo', 'SAVE+東', '🎉SAVE+東.', '🎉SAVE+東.'],
+    ['promo', '２-SAVE-東', '「２-SAVE-東」', '「２-SAVE-東」'],
+    ['promo', 'SAVE', '🎉.{{ promo_code }}.🎉', '🎉.SAVE.🎉'],
+    ['promo', 'SAVE', '「**{{ wheel_prize }}**.」', '「SAVE.」'],
+    ['promo', 'SAVE', 'SAVE+20', 'SAVE+20\nSAVE'],
+    ['promo', 'SAVE', 'SAVE.20', 'SAVE.20\nSAVE'],
+    ['promo', 'SAVE', '20+SAVE', '20+SAVE\nSAVE'],
+    ['promo', 'SAVE', '20.SAVE', '20.SAVE\nSAVE'],
+    ['promo', 'SAVE', '20-SAVE, 20SAVE', '20-SAVE, 20SAVE\nSAVE'],
+    ['promo', 'SAVE', '(**SAVE**.20)', '(SAVE.20)\nSAVE'],
+    ['promo', 'SAVE', 'SAVE.20 и {{ promo_code }}', 'SAVE.20 и SAVE'],
+    ['promo', 'SAVE', 'SAVE+20 и {{ wheel_prize }}', 'SAVE+20 и SAVE'],
+    ['promo', 'SAVE.20', '(SAVE.20)', '(SAVE.20)'],
+    ['promo', 'SAVE+20', 'Код **SAVE+20**.', 'Код SAVE+20.'],
+    ['promo', 'SAVE', 'SAVE-20', 'SAVE-20\nSAVE'],
+    ['promo', 'SAVE', 'SAVE20', 'SAVE20\nSAVE'],
+    ['promo', 'SAVE-20', '(SAVE-20)', '(SAVE-20)'],
+    ['promo', 'SAVE', 'Код: «**SAVE**»!', 'Код: «SAVE»!'],
+    ['promo', 'SAVE', 'X**SA**VE и (SA**VE**).', 'XSAVE и (SAVE).'],
+    ['promo', 'SAVE', 'SAVE20, XSAVE, SAVE_1, БSAVE, SAVE-10', 'SAVE20, XSAVE, SAVE_1, БSAVE, SAVE-10\nSAVE'],
+    ['promo', 'S.A+ 2', 'Код\n(S.A+ 2).', 'Код\n(S.A+ 2).'],
+    ['promo', 'S.A+ 2', 'Код SxAAA 2', 'Код SxAAA 2\nS.A+ 2'],
+    ['promo', 'SALE&', 'SALE!', 'SALE!'],
+    ['promo', '<>&"  ', 'Готово!', 'Не повезло'],
+    ['text', 'Подарок', 'Готово!', 'Готово!'],
+    ['none', '', 'Готово!', 'Не повезло'],
+  ])('%s with prize "%s" and template "%s"', async (prize_type, prize, wheelResultTemplate, expected) => {
+    const { wheel, answers } = setup({ wheelResultTemplate })
+    wheel.press()
+    await flush()
+    answers[0].resolve(success({ prize_type, prize, repeat: true }))
+    await flush()
+    const state = wheel.state()
+    const spans = popupRichSpans(state.message.text, { wheel_prize: state.prize, promo_code: state.prize })
+    expect(popupSpansText(spans)).toBe(expected)
   })
 
   test('a text prize is kept as is', async () => {

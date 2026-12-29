@@ -109,6 +109,9 @@ export default function PopupV3Frame({ frame, model, context, fill = false, styl
   const frameContext = useMemo(() => ({ ...context, reveal, frameBg: frame.bgColor }), [context, reveal, frame.bgColor])
   return (
     <View
+      // Modal забирает оставшиеся касания при старте, и PanResponder внутри неё не видит
+      // дальнейшее движение. Держим свободные касания ниже него, после кнопок и полей.
+      onStartShouldSetResponder={scrollState ? () => true : undefined}
       style={[
         styles.frame,
         fill
